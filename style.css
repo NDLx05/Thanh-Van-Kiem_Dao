@@ -426,6 +426,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  transform: translate3d(0px, 0px, 0);
+  will-change: transform;
 }
 
 .touch-joy-knob {
@@ -434,7 +436,8 @@ html, body {
   border-radius: 50%;
   background: rgba(94, 238, 255, 0.72);
   border: 2px solid #ffffff;
-  transform: translate(0px, 0px);
+  transform: translate3d(0px, 0px, 0);
+  will-change: transform;
 }
 
 .touch-right-cluster {
@@ -460,6 +463,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  will-change: transform;
+  transition: transform 45ms ease-out;
+}
+
+.touch-btn.pressed {
+  transform: scale(0.9);
+  filter: brightness(1.22);
 }
 
 .touch-lg { width: 64px; height: 64px; font-size: 13px; }

@@ -1,9 +1,11 @@
 (function (TK) {
   'use strict';
 
+  function cmpSortY(a, b) { return a.sortY - b.sortY; }
+
   function Game() {
     this.canvas = document.getElementById('game-canvas');
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
 
     this.viewW = 480;
@@ -35,6 +37,9 @@
     this.enemies = [];
     this.miniBosses = [];
     this.finalBoss = null;
+    this.allBosses = [];
+    this._targetsBuf = [];
+    this._warmCounter = 0;
     this.chests = [];
     this.projectiles = [];
     this.orbs = [];
@@ -59,6 +64,7 @@
     window.addEventListener('resize', function () {
       self.resize();
       self.input.checkOrientation();
+      self.input.refreshLayout();
     });
 
     var flushSave = function () {
@@ -101,6 +107,7 @@
       this.ctx.imageSmoothingEnabled = false;
     }
     if (this.vfx) this.vfx.setViewport(viewW, viewH);
+    if (this.input) this.input.refreshLayout();
   };
 
   Game.prototype._initEntities = function () {
@@ -120,6 +127,7 @@
     }
 
     this.finalBoss = new TK.FinalBoss(TK.CFG.FINAL_BOSS);
+    this.allBosses = this.miniBosses.concat([this.finalBoss]);
 
     this.chests = [];
     for (i = 0; i < TK.CFG.CHESTS.length; i++) {
@@ -322,7 +330,8 @@
   };
 
   Game.prototype.getAllCombatTargets = function () {
-    var list = [];
+    var list = this._targetsBuf;
+    list.length = 0;
     var i;
     for (i = 0; i < this.enemies.length; i++) if (this.enemies[i].alive) list.push(this.enemies[i]);
     for (i = 0; i < this.miniBosses.length; i++) if (this.miniBosses[i].alive) list.push(this.miniBosses[i]);
@@ -487,6 +496,9 @@
 
   Game.prototype.tick = function (dt) {
     this.time += dt;
+    if (this.sprites.warmStep && (this.mode === 'title' || (this.mode === 'playing' && !this.player._moving && this.player.attackTimer <= 0 && this.projectiles.length === 0))) {
+      if ((this._warmCounter++ & 3) === 0) this.sprites.warmStep();
+    }
 
     if (this.mode === 'title') {
       // Gently orbit camera around Thanh Vân Trấn for live animated pixel backdrop
@@ -514,6 +526,9 @@
 
     var moveInput = this.input.updateMoveAxes();
     this.player.update(dt, moveInput, this.world, this);
+    if (this.input.atkHeld && this.player.attackTimer <= 0.04 && this.player.dashTimer <= 0) {
+      this.player.startAttack(this, this.input.getSoftAimAngle(TK.CFG.SOFT_AIM_RANGE));
+    }
     this.world.update(dt, this.player, this);
 
     var curBiome = this.world.getBiomeAt(this.player.x, this.player.y);
@@ -599,15 +614,16 @@
     // Smooth camera clamped cleanly to world
     var targetCamX = Math.max(0, Math.min(this.world.width - this.viewW, this.player.x - this.viewW * 0.5));
     var targetCamY = Math.max(0, Math.min(this.world.height - this.viewH, this.player.y - this.viewH * 0.5));
-    this.camX += (targetCamX - this.camX) * Math.min(1, dt * 8.5);
-    this.camY += (targetCamY - this.camY) * Math.min(1, dt * 8.5);
+    var camLerp = 1 - Math.exp(-15 * dt);
+    this.camX += (targetCamX - this.camX) * camLerp;
+    this.camY += (targetCamY - this.camY) * camLerp;
 
     var near = this.world.getNearestInteractable(this.player.x, this.player.y, TK.CFG.INTERACT_RADIUS, this.chests);
-    this.ui.update(dt, this.player, activeBoss, near, this.world, this.chests, this.miniBosses.concat([this.finalBoss]));
+    this.ui.update(dt, this.player, activeBoss, near, this.world, this.chests, this.allBosses);
 
     // Periodic autosave
     this._autosaveTimer += dt;
-    if (this._autosaveTimer >= TK.CFG.AUTOSAVE_INTERVAL_SEC || (this._saveDirty && this._autosaveTimer >= 1.0)) {
+    if (this._autosaveTimer >= TK.CFG.AUTOSAVE_INTERVAL_SEC || (this._saveDirty && this._autosaveTimer >= 3.0)) {
       this._autosaveTimer = 0;
       this.saveNow();
     }
@@ -624,30 +640,47 @@
     }
     var rCamX = Math.round(this.camX) + sx;
     var rCamY = Math.round(this.camY) + sy;
+    var vx0 = rCamX, vy0 = rCamY, vx1 = rCamX + this.viewW, vy1 = rCamY + this.viewH;
 
     // L0: Terrain chunks + frustum animated liquid shimmer
     this.world.drawTerrain(ctx, rCamX, rCamY, this.viewW, this.viewH, this.time);
 
     // L1: Ground overlays + telegraphs
     this.world.drawGroundOverlays(ctx, rCamX, rCamY, this.viewW, this.viewH, this.time);
-    var i;
-    for (i = 0; i < this.enemies.length; i++) this.enemies[i].drawTelegraph(ctx, rCamX, rCamY);
-    for (i = 0; i < this.miniBosses.length; i++) this.miniBosses[i].drawTelegraph(ctx, rCamX, rCamY);
-    if (this.finalBoss) this.finalBoss.drawTelegraph(ctx, rCamX, rCamY);
+    var i, e, mb;
+    for (i = 0; i < this.enemies.length; i++) {
+      e = this.enemies[i];
+      if (e.alive && e.active && e.x >= vx0 - 160 && e.x <= vx1 + 160 && e.y >= vy0 - 160 && e.y <= vy1 + 160) {
+        e.drawTelegraph(ctx, rCamX, rCamY);
+      }
+    }
+    for (i = 0; i < this.miniBosses.length; i++) {
+      mb = this.miniBosses[i];
+      if (mb.alive && mb.x >= vx0 - 160 && mb.x <= vx1 + 160 && mb.y >= vy0 - 160 && mb.y <= vy1 + 160) {
+        mb.drawTelegraph(ctx, rCamX, rCamY);
+      }
+    }
+    if (this.finalBoss && this.finalBoss.alive && (this.finalBoss.active || (this.finalBoss.x >= vx0 - 160 && this.finalBoss.x <= vx1 + 160 && this.finalBoss.y >= vy0 - 160 && this.finalBoss.y <= vy1 + 160))) {
+      this.finalBoss.drawTelegraph(ctx, rCamX, rCamY);
+    }
 
     // L2: Ground shadows + afterimages
     if (this.mode !== 'title' && !this.player.dead) {
       this.sprites.drawShadow(ctx, 'player', this.player.x - rCamX, this.player.y - rCamY, this.player.isFlying ? 0.72 : 1);
     }
     for (i = 0; i < this.enemies.length; i++) {
-      if (this.enemies[i].alive && this.enemies[i].active) {
-        this.sprites.drawShadow(ctx, 'player', this.enemies[i].x - rCamX, this.enemies[i].y - rCamY, 1);
+      e = this.enemies[i];
+      if (e.alive && e.active && e.x >= vx0 - 64 && e.x <= vx1 + 64 && e.y >= vy0 - 64 && e.y <= vy1 + 64) {
+        this.sprites.drawShadow(ctx, 'player', e.x - rCamX, e.y - rCamY, 1);
       }
     }
     for (i = 0; i < this.miniBosses.length; i++) {
-      if (this.miniBosses[i].alive) this.sprites.drawShadow(ctx, 'miniboss', this.miniBosses[i].x - rCamX, this.miniBosses[i].y - rCamY, 1);
+      mb = this.miniBosses[i];
+      if (mb.alive && mb.x >= vx0 - 96 && mb.x <= vx1 + 96 && mb.y >= vy0 - 96 && mb.y <= vy1 + 96) {
+        this.sprites.drawShadow(ctx, 'miniboss', mb.x - rCamX, mb.y - rCamY, 1);
+      }
     }
-    if (this.finalBoss && this.finalBoss.alive) {
+    if (this.finalBoss && this.finalBoss.alive && this.finalBoss.x >= vx0 - 120 && this.finalBoss.x <= vx1 + 120 && this.finalBoss.y >= vy0 - 120 && this.finalBoss.y <= vy1 + 120) {
       this.sprites.drawShadow(ctx, 'boss', this.finalBoss.x - rCamX, this.finalBoss.y - rCamY, 1);
     }
     this.vfx.drawAfterimages(ctx, rCamX, rCamY);
@@ -656,22 +689,45 @@
     this.renderList.length = 0;
     this.world.collectYSorted(this.renderList, rCamX, rCamY, this.viewW, this.viewH, this.time);
     for (i = 0; i < this.chests.length; i++) {
-      if (Math.abs(this.chests[i].x - rCamX - this.viewW * 0.5) < this.viewW) {
-        this.chests[i].collectYSorted(this.renderList, this.sprites);
+      var ch = this.chests[i];
+      if (ch.x >= vx0 - 64 && ch.x <= vx1 + 64 && ch.y >= vy0 - 64 && ch.y <= vy1 + 64) {
+        ch.collectYSorted(this.renderList);
       }
     }
     if (this.mode !== 'title') {
-      for (i = 0; i < this.orbs.length; i++) this.orbs[i].collectYSorted(this.renderList, this.sprites);
-      for (i = 0; i < this.enemies.length; i++) this.enemies[i].collectYSorted(this.renderList, this.sprites);
-      for (i = 0; i < this.miniBosses.length; i++) this.miniBosses[i].collectYSorted(this.renderList, this.sprites);
-      if (this.finalBoss) this.finalBoss.collectYSorted(this.renderList, this.sprites);
+      for (i = 0; i < this.orbs.length; i++) {
+        var o = this.orbs[i];
+        if (o.alive && o.x >= vx0 - 48 && o.x <= vx1 + 48 && o.y >= vy0 - 48 && o.y <= vy1 + 48) {
+          o.collectYSorted(this.renderList);
+        }
+      }
+      for (i = 0; i < this.enemies.length; i++) {
+        e = this.enemies[i];
+        if (e.alive && e.active && e.x >= vx0 - 64 && e.x <= vx1 + 64 && e.y >= vy0 - 64 && e.y <= vy1 + 64) {
+          e.collectYSorted(this.renderList);
+        }
+      }
+      for (i = 0; i < this.miniBosses.length; i++) {
+        mb = this.miniBosses[i];
+        if (mb.alive && mb.x >= vx0 - 96 && mb.x <= vx1 + 96 && mb.y >= vy0 - 96 && mb.y <= vy1 + 96) {
+          mb.collectYSorted(this.renderList);
+        }
+      }
+      if (this.finalBoss && this.finalBoss.alive && this.finalBoss.x >= vx0 - 120 && this.finalBoss.x <= vx1 + 120 && this.finalBoss.y >= vy0 - 120 && this.finalBoss.y <= vy1 + 120) {
+        this.finalBoss.collectYSorted(this.renderList);
+      }
       this.player.collectYSorted(this.renderList, this.sprites);
-      for (i = 0; i < this.projectiles.length; i++) this.projectiles[i].collectYSorted(this.renderList, this.sprites);
+      for (i = 0; i < this.projectiles.length; i++) {
+        var pr = this.projectiles[i];
+        if (pr.alive && pr.x >= vx0 - 64 && pr.x <= vx1 + 64 && pr.y >= vy0 - 64 && pr.y <= vy1 + 64) {
+          pr.collectYSorted(this.renderList);
+        }
+      }
     }
 
-    this.renderList.sort(function (a, b) { return a.sortY - b.sortY; });
+    this.renderList.sort(cmpSortY);
     for (i = 0; i < this.renderList.length; i++) {
-      this.renderList[i].draw(ctx, rCamX, rCamY);
+      this._drawYSortedEntry(ctx, this.renderList[i], rCamX, rCamY);
     }
 
     // L4: World VFX (slash arcs, particles, floating damage numbers)
@@ -682,6 +738,85 @@
     this.vfx.drawWeather(ctx, this.viewW, this.viewH, curB);
     this.world.drawDayNightLighting(ctx, rCamX, rCamY, this.viewW, this.viewH, this.mode === 'title' ? null : this.player, this.time);
     this.vfx.drawScreenOverlay(ctx, this.viewW, this.viewH);
+  };
+
+  Game.prototype._drawYSortedEntry = function (ctx, entry, camX, camY) {
+    var t = entry.type;
+    var ref = entry.ref;
+    if (t === 'prop') {
+      this.sprites.drawProp(ctx, entry.propId, entry.x - camX, entry.y - camY, entry.frame, 1);
+    } else if (t === 'player') {
+      if (ref.realmIdx >= 1 || ref.isTransformed()) {
+        var orbCount = ref.isTransformed() ? 4 : ref.realmIdx;
+        var rCol = ref.isTransformed() ? '#ffe066' : ref.getRealmInfo().color;
+        for (var i = 0; i < orbCount; i++) {
+          var a = ref.animTimer * 3.2 + (i * Math.PI * 2) / orbCount;
+          var ox = ref.x - camX + Math.cos(a) * 14;
+          var oy = ref.y - ref.flyZ - 14 - camY + Math.sin(a) * 6;
+          ctx.fillStyle = rCol;
+          ctx.fillRect(Math.round(ox) - 1, Math.round(oy) - 1, 2, 2);
+        }
+      }
+      this.sprites.drawPlayer(ctx, ref.x - camX, ref.y - camY, {
+        dir: ref.facing,
+        anim: entry.anim,
+        frame: entry.frame,
+        realm: ref.realmIdx,
+        transformed: ref.isTransformed(),
+        tint: entry.tint,
+        alpha: entry.alpha,
+        flyLiftY: ref.flyZ,
+        time: ref.animTimer
+      });
+      if (ref.isExhausted()) {
+        this.sprites.drawIcon(ctx, 'exhaust', ref.x - camX, ref.y - ref.flyZ - 44 - camY + Math.round(Math.sin(ref.animTimer * 9) * 2), 0, 1);
+      }
+    } else if (t === 'enemy') {
+      this.sprites.drawEnemy(ctx, ref.typeId, ref.x - camX, ref.y - camY, {
+        dir: ref.facing,
+        anim: entry.anim,
+        frame: entry.frame,
+        tint: entry.tint,
+        alpha: 1
+      });
+      if (ref.state === 'windup') {
+        this.sprites.drawIcon(ctx, 'alert', ref.x - camX, ref.y - 38 - camY, 0, 1);
+      }
+      if (ref.hp < ref.maxHp) {
+        var bx = Math.round(ref.x - 10 - camX);
+        var by = Math.round(ref.y - 34 - camY);
+        ctx.fillStyle = '#0c0812';
+        ctx.fillRect(bx, by, 20, 3);
+        ctx.fillStyle = ref.spark || '#ff4769';
+        ctx.fillRect(bx + 1, by + 1, Math.max(1, Math.round(18 * (ref.hp / ref.maxHp))), 1);
+      }
+    } else if (t === 'miniboss') {
+      this.sprites.drawMiniBoss(ctx, ref.id, ref.x - camX, ref.y - camY, {
+        dir: ref.facing,
+        anim: entry.anim,
+        frame: entry.frame,
+        tint: entry.tint,
+        alpha: 1
+      });
+    } else if (t === 'boss') {
+      this.sprites.drawBoss(ctx, ref.x - camX, ref.y - camY, {
+        dir: ref.facing,
+        anim: entry.anim,
+        frame: entry.frame,
+        tint: entry.tint,
+        alpha: 1
+      });
+    } else if (t === 'proj') {
+      var drawY = ref.y - (ref.fromPlayer ? 12 : (ref.kind === 'skySword' ? 0 : 12));
+      this.sprites.drawProjectile(ctx, ref.kind, ref.x - camX, drawY - camY, ref.angle, Math.floor(ref.animTimer * 10), 1);
+    } else if (t === 'orb') {
+      var bob = Math.round(Math.sin(ref.age * 8) * 2);
+      this.sprites.drawIcon(ctx, 'tuviOrb', ref.x - camX, ref.y - 6 + bob - camY, 0, 1);
+    } else if (t === 'chest') {
+      this.sprites.drawProp(ctx, ref.opened ? 'chest_open' : 'chest_closed', ref.x - camX, ref.y - camY, 0, 1);
+    } else if (entry.draw) {
+      entry.draw(ctx, camX, camY);
+    }
   };
 
   // Strictly read-only deep-cloned snapshot for opaque-box E2E tests

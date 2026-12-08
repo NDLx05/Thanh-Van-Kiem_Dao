@@ -58,6 +58,12 @@
     this.fogCanvas = document.createElement('canvas');
     this.fogCanvas.width = TK.CFG.FOG_COLS;
     this.fogCanvas.height = TK.CFG.FOG_ROWS;
+    this._fogCtx = this.fogCanvas.getContext('2d');
+    this._fogImgData = this._fogCtx.createImageData(TK.CFG.FOG_COLS, TK.CFG.FOG_ROWS);
+    this._fogDirty = true;
+    this._lastFogKey = '';
+    this._exploredCount = 0;
+    this._glowCache = {};
 
     this.reset();
   }
@@ -110,6 +116,9 @@
     this.bossGateLocked = false;
     this.dayTime = TK.CFG.INITIAL_DAY_TIME;
     this.fogCells.fill(0);
+    this._fogDirty = true;
+    this._lastFogKey = '';
+    this._exploredCount = 0;
 
     // 1. Assign base biome & ground tiles across 300x225
     var biomeGround = [1, 2, 3, 4, 5]; // town_grass, bamboo, ice, fire, demon
@@ -569,31 +578,41 @@
     var r0 = Math.max(0, Math.floor((wy - radius) / TK.CFG.FOG_CELL));
     var r1 = Math.min(TK.CFG.FOG_ROWS - 1, Math.floor((wy + radius) / TK.CFG.FOG_CELL));
     var radSq = radius * radius;
+    var changed = false;
     for (var r = r0; r <= r1; r++) {
+      var rowOff = r * TK.CFG.FOG_COLS;
       for (var c = c0; c <= c1; c++) {
+        var idx = rowOff + c;
+        if (this.fogCells[idx]) continue;
         var cx = c * TK.CFG.FOG_CELL + TK.CFG.FOG_CELL * 0.5;
         var cy = r * TK.CFG.FOG_CELL + TK.CFG.FOG_CELL * 0.5;
         var dx = cx - wx;
         var dy = cy - wy;
         if (dx * dx + dy * dy <= radSq) {
-          this.fogCells[r * TK.CFG.FOG_COLS + c] = 1;
+          this.fogCells[idx] = 1;
+          this._exploredCount++;
+          changed = true;
         }
       }
     }
+    if (changed) this._fogDirty = true;
   };
 
   World.prototype.getFogArray = function () { return this.fogCells; };
   World.prototype.setFogArray = function (arr) {
     if (!arr || arr.length !== this.fogCells.length) return;
     this.fogCells.set(arr);
+    var cnt = 0;
+    for (var i = 0; i < this.fogCells.length; i++) {
+      if (this.fogCells[i]) cnt++;
+    }
+    this._exploredCount = cnt;
+    this._fogDirty = true;
+    this._lastFogKey = '';
   };
 
   World.prototype.getExploredPercent = function () {
-    var count = 0;
-    for (var i = 0; i < this.fogCells.length; i++) {
-      if (this.fogCells[i]) count++;
-    }
-    return Math.round((count / this.fogCells.length) * 100);
+    return Math.round((this._exploredCount / this.fogCells.length) * 100);
   };
 
   World.prototype.getDayPhase = function () {
@@ -616,8 +635,12 @@
     this.dayTime = (this.dayTime + dt / TK.CFG.DAY_CYCLE_DURATION) % 1;
     if (!player) return;
 
-    var fogR = player.isFlying ? TK.CFG.FOG_RADIUS_FLY : TK.CFG.FOG_RADIUS_GROUND;
-    this.revealFog(player.x, player.y, fogR);
+    var fKey = ((player.x / 40) | 0) + ',' + ((player.y / 40) | 0) + ',' + (player.isFlying ? 1 : 0);
+    if (fKey !== this._lastFogKey) {
+      this._lastFogKey = fKey;
+      var fogR = player.isFlying ? TK.CFG.FOG_RADIUS_FLY : TK.CFG.FOG_RADIUS_GROUND;
+      this.revealFog(player.x, player.y, fogR);
+    }
 
     for (var i = 0; i < this.waypoints.length; i++) {
       var wp = this.waypoints[i];
@@ -753,7 +776,6 @@
   };
 
   World.prototype.collectYSorted = function (outList, camX, camY, viewW, viewH, time) {
-    var sprites = this.sprites;
     var f = Math.floor((time || 0) * 4);
     var gx0 = Math.floor((camX - 120) / CELL_SIZE);
     var gx1 = Math.floor((camX + viewW + 120) / CELL_SIZE);
@@ -765,30 +787,42 @@
         var list = this.propGrid[gx + ',' + gy];
         if (!list) continue;
         for (var i = 0; i < list.length; i++) {
-          (function (pr) {
-            outList.push({
-              sortY: pr.y,
-              draw: function (ctx) {
-                sprites.drawProp(ctx, pr.propId, pr.x - camX, pr.y - camY, f, 1);
-              }
-            });
-          })(list[i]);
+          var pr = list[i];
+          outList.push({ type: 'prop', propId: pr.propId, x: pr.x, y: pr.y, frame: f, sortY: pr.y });
         }
       }
     }
 
     // Waypoint steles
     for (var w = 0; w < this.waypoints.length; w++) {
-      (function (wp) {
-        if (wp.x + 64 < camX || wp.x - 64 > camX + viewW || wp.y + 64 < camY || wp.y - 64 > camY + viewH) return;
-        outList.push({
-          sortY: wp.y - 14,
-          draw: function (ctx) {
-            sprites.drawProp(ctx, wp.unlocked ? 'waypoint_open' : 'waypoint_locked', wp.x - camX, wp.y - 14 - camY, f, 1);
-          }
-        });
-      })(this.waypoints[w]);
+      var wp = this.waypoints[w];
+      if (wp.x + 64 < camX || wp.x - 64 > camX + viewW || wp.y + 64 < camY || wp.y - 64 > camY + viewH) continue;
+      outList.push({
+        type: 'prop',
+        propId: wp.unlocked ? 'waypoint_open' : 'waypoint_locked',
+        x: wp.x,
+        y: wp.y - 14,
+        frame: f,
+        sortY: wp.y - 14
+      });
     }
+  };
+
+  World.prototype._getGlowSprite = function (color, radius) {
+    var key = color + '|' + radius;
+    if (this._glowCache[key]) return this._glowCache[key];
+    var size = radius * 2;
+    var c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    var gctx = c.getContext('2d');
+    var grad = gctx.createRadialGradient(radius, radius, 2, radius, radius, radius);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+    this._glowCache[key] = c;
+    return c;
   };
 
   World.prototype.drawDayNightLighting = function (ctx, camX, camY, viewW, viewH, player, time) {
@@ -804,6 +838,7 @@
     } else if (t >= 0.58 && t < 0.72) {
       var dusk = (t - 0.58) / 0.14;
       tintCol = 'rgba(92, 42, 34, ' + (0.18 * dusk).toFixed(2) + ')';
+      nightFactor = 0.25 * dusk;
     }
 
     if (tintCol) {
@@ -811,61 +846,64 @@
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // Warm additive glows (visible strongly at night, subtle halo during day)
+    // Pre-baked additive glows ONLY when dusk/night or player transformed/flying (zero per-frame gradient allocations!)
+    var isPlayerLit = !!(player && !player.dead && (player.isTransformed() || player.isFlying));
+    if (nightFactor <= 0.02 && !isPlayerLit) return;
+
     var glowStrength = 0.25 + nightFactor * 0.75;
-    ctx.save();
+    var prevComp = ctx.globalCompositeOperation;
     ctx.globalCompositeOperation = 'lighter';
-    var gx0 = Math.floor((camX - 96) / CELL_SIZE);
-    var gx1 = Math.floor((camX + viewW + 96) / CELL_SIZE);
-    var gy0 = Math.floor((camY - 96) / CELL_SIZE);
-    var gy1 = Math.floor((camY + viewH + 96) / CELL_SIZE);
-    for (var gy = gy0; gy <= gy1; gy++) {
-      for (var gx = gx0; gx <= gx1; gx++) {
-        var list = this.propGrid[gx + ',' + gy];
-        if (!list) continue;
-        for (var i = 0; i < list.length; i++) {
-          var pr = list[i];
-          var gl = pr.meta.glow;
-          if (!gl) continue;
-          var sx = Math.round(pr.x + gl.ox - camX);
-          var sy = Math.round(pr.y + gl.oy - camY);
-          var rad = gl.radius;
-          var grad = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
-          grad.addColorStop(0, gl.color);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalAlpha = glowStrength;
-          ctx.fillStyle = grad;
-          ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
+    ctx.globalAlpha = glowStrength;
+
+    if (nightFactor > 0.02) {
+      var gx0 = Math.floor((camX - 96) / CELL_SIZE);
+      var gx1 = Math.floor((camX + viewW + 96) / CELL_SIZE);
+      var gy0 = Math.floor((camY - 96) / CELL_SIZE);
+      var gy1 = Math.floor((camY + viewH + 96) / CELL_SIZE);
+      for (var gy = gy0; gy <= gy1; gy++) {
+        for (var gx = gx0; gx <= gx1; gx++) {
+          var list = this.propGrid[gx + ',' + gy];
+          if (!list) continue;
+          for (var i = 0; i < list.length; i++) {
+            var pr = list[i];
+            var gl = pr.meta.glow;
+            if (!gl) continue;
+            var sx = Math.round(pr.x + gl.ox - camX);
+            var sy = Math.round(pr.y + gl.oy - camY);
+            var rad = gl.radius;
+            if (sx + rad < 0 || sx - rad > viewW || sy + rad < 0 || sy - rad > viewH) continue;
+            ctx.drawImage(this._getGlowSprite(gl.color, rad), sx - rad, sy - rad);
+          }
         }
       }
     }
 
-    // Player spirit sword & Hóa Dạng glow
-    if (player && !player.dead) {
+    if (player && !player.dead && (nightFactor > 0.05 || isPlayerLit)) {
       var px = Math.round(player.x - camX);
       var py = Math.round(player.y - (player.flyZ || 0) - 16 - camY);
       var prRad = player.isTransformed() ? 64 : (player.isFlying ? 44 : 26);
-      var pGrad = ctx.createRadialGradient(px, py, 2, px, py, prRad);
-      pGrad.addColorStop(0, player.isTransformed() ? 'rgba(255, 212, 82, 0.34)' : 'rgba(92, 238, 255, 0.22)');
-      pGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = glowStrength;
-      ctx.fillStyle = pGrad;
-      ctx.fillRect(px - prRad, py - prRad, prRad * 2, prRad * 2);
+      var pCol = player.isTransformed() ? 'rgba(255, 212, 82, 0.34)' : 'rgba(92, 238, 255, 0.22)';
+      ctx.drawImage(this._getGlowSprite(pCol, prRad), px - prRad, py - prRad);
     }
-    ctx.restore();
+
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = prevComp;
   };
 
   World.prototype._drawFogMaskOnMap = function (ctx, w, h) {
-    var fctx = this.fogCanvas.getContext('2d');
-    var img = fctx.createImageData(TK.CFG.FOG_COLS, TK.CFG.FOG_ROWS);
-    for (var i = 0; i < this.fogCells.length; i++) {
-      var p = i * 4;
-      img.data[p] = 6;
-      img.data[p + 1] = 10;
-      img.data[p + 2] = 20;
-      img.data[p + 3] = this.fogCells[i] ? 0 : 210;
+    if (this._fogDirty) {
+      var data = this._fogImgData.data;
+      var cells = this.fogCells;
+      for (var i = 0; i < cells.length; i++) {
+        var p = i * 4;
+        data[p] = 6;
+        data[p + 1] = 10;
+        data[p + 2] = 20;
+        data[p + 3] = cells[i] ? 0 : 210;
+      }
+      this._fogCtx.putImageData(this._fogImgData, 0, 0);
+      this._fogDirty = false;
     }
-    fctx.putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.fogCanvas, 0, 0, w, h);
   };

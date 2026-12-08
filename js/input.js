@@ -6,6 +6,9 @@
     this.keys = {};
     this.inputMode = 'desktop'; // 'desktop' | 'touch'
     this.portraitBlocked = false;
+    this.atkHeld = false;
+    this._joyRestCenterX = 0;
+    this._joyRestCenterY = 0;
     this.state = {
       moveX: 0,
       moveY: 0
@@ -39,6 +42,7 @@
     this._initDeviceMode();
     this._bindKeyboardMouse();
     this._bindTouch();
+    this.refreshLayout();
   }
 
   InputManager.prototype._isCoarseTouchDevice = function () {
@@ -57,6 +61,15 @@
     this.checkOrientation();
   };
 
+  InputManager.prototype.refreshLayout = function () {
+    if (!this.el.joyBase || this.joy.active) return;
+    var rect = this.el.joyBase.getBoundingClientRect();
+    if (rect.width > 0) {
+      this._joyRestCenterX = rect.left + rect.width * 0.5;
+      this._joyRestCenterY = rect.top + rect.height * 0.5;
+    }
+  };
+
   InputManager.prototype.setInputMode = function (mode) {
     this.inputMode = mode === 'touch' ? 'touch' : 'desktop';
     if (this.el.touchControls) {
@@ -64,6 +77,9 @@
     }
     if (this.el.hints) {
       this.el.hints.classList.toggle('hidden', this.inputMode === 'touch');
+    }
+    if (this.inputMode === 'touch') {
+      this.refreshLayout();
     }
   };
 
@@ -177,9 +193,16 @@
 
     window.addEventListener('blur', function () {
       self.keys = {};
+      self.atkHeld = false;
       self.joy.active = false;
       self.joy.dx = 0;
       self.joy.dy = 0;
+      if (self.el.joyBase) self.el.joyBase.style.transform = 'translate3d(0px, 0px, 0)';
+      if (self.el.joyKnob) self.el.joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+      var btns = [self.el.btnAtk, self.el.btnDash, self.el.btnFly, self.el.btnPill, self.el.btnTransform, self.el.btnInteract];
+      for (var i = 0; i < btns.length; i++) {
+        if (btns[i]) btns[i].classList.remove('pressed');
+      }
       self.game.audio.setFlyingHum(false, false);
     });
 
@@ -220,11 +243,29 @@
         self.setInputMode('touch');
         self.game.audio.unlock();
         if (self.game.mode !== 'playing' || self.portraitBlocked) return;
-        var rect = self.el.joyBase.getBoundingClientRect();
+        if (self._joyRestCenterX <= 0) self.refreshLayout();
+        var restX = self._joyRestCenterX;
+        var restY = self._joyRestCenterY;
+        var dx0 = e.clientX - restX;
+        var dy0 = e.clientY - restY;
+        var d0 = Math.hypot(dx0, dy0);
+        if (d0 > 44) {
+          var offX = Math.max(-34, Math.min(34, dx0));
+          var offY = Math.max(-34, Math.min(34, dy0));
+          self.joy.originX = restX + offX;
+          self.joy.originY = restY + offY;
+          if (self.el.joyBase) {
+            self.el.joyBase.style.transform = 'translate3d(' + Math.round(offX) + 'px, ' + Math.round(offY) + 'px, 0)';
+          }
+        } else {
+          self.joy.originX = restX;
+          self.joy.originY = restY;
+          if (self.el.joyBase) {
+            self.el.joyBase.style.transform = 'translate3d(0px, 0px, 0)';
+          }
+        }
         self.joy.active = true;
         self.joy.pointerId = e.pointerId;
-        self.joy.originX = rect.left + rect.width * 0.5;
-        self.joy.originY = rect.top + rect.height * 0.5;
         self._updateJoystick(e.clientX, e.clientY);
         if (jz.setPointerCapture) {
           try { jz.setPointerCapture(e.pointerId); } catch (err) {}
@@ -240,24 +281,40 @@
       var endJoy = function (e) {
         if (!self.joy.active || e.pointerId !== self.joy.pointerId) return;
         self.joy.active = false;
+        self.joy.pointerId = null;
         self.joy.dx = 0;
         self.joy.dy = 0;
-        if (self.el.joyKnob) self.el.joyKnob.style.transform = 'translate(0px, 0px)';
+        if (self.el.joyBase) self.el.joyBase.style.transform = 'translate3d(0px, 0px, 0)';
+        if (self.el.joyKnob) self.el.joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
       };
       jz.addEventListener('pointerup', endJoy);
       jz.addEventListener('pointercancel', endJoy);
+      jz.addEventListener('lostpointercapture', endJoy);
     }
 
-    function bindActionBtn(btn, fn) {
+    function bindActionBtn(btn, fn, opts) {
       if (!btn) return;
+      var holdAtk = !!(opts && opts.holdAtk);
       btn.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         e.stopPropagation();
         self.setInputMode('touch');
         self.game.audio.unlock();
+        btn.classList.add('pressed');
+        if (btn.setPointerCapture) {
+          try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        if (holdAtk) self.atkHeld = true;
         if (self.game.mode !== 'playing' || self.portraitBlocked) return;
         fn();
       });
+      var release = function () {
+        btn.classList.remove('pressed');
+        if (holdAtk) self.atkHeld = false;
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
       btn.addEventListener('click', function (e) {
         // Prevent synthetic mouse click double-firing after pointerdown!
         e.preventDefault();
@@ -267,7 +324,7 @@
 
     bindActionBtn(this.el.btnAtk, function () {
       self.game.player.startAttack(self.game, self.getSoftAimAngle(TK.CFG.SOFT_AIM_RANGE));
-    });
+    }, { holdAtk: true });
     bindActionBtn(this.el.btnDash, function () {
       self.updateMoveAxes();
       self.game.player.startDash(self.game, self.state.moveX, self.state.moveY);
@@ -291,21 +348,30 @@
     var dy = cy - this.joy.originY;
     var d = Math.hypot(dx, dy);
     var maxR = this.joy.maxR;
+    var vx = dx;
+    var vy = dy;
     if (d > maxR) {
-      dx = (dx / d) * maxR;
-      dy = (dy / d) * maxR;
+      vx = (dx / d) * maxR;
+      vy = (dy / d) * maxR;
     }
-    this.joy.dx = dx / maxR;
-    this.joy.dy = dy / maxR;
+    var norm = d / maxR;
+    if (norm <= 0.08 || d === 0) {
+      this.joy.dx = 0;
+      this.joy.dy = 0;
+    } else {
+      var mag = Math.min(1, (norm - 0.08) / 0.57);
+      this.joy.dx = (dx / d) * mag;
+      this.joy.dy = (dy / d) * mag;
+    }
     if (this.el.joyKnob) {
-      this.el.joyKnob.style.transform = 'translate(' + Math.round(dx) + 'px, ' + Math.round(dy) + 'px)';
+      this.el.joyKnob.style.transform = 'translate3d(' + Math.round(vx) + 'px, ' + Math.round(vy) + 'px, 0)';
     }
   };
 
   InputManager.prototype.updateMoveAxes = function () {
     var kx = ((this.keys.KeyD || this.keys.ArrowRight) ? 1 : 0) - ((this.keys.KeyA || this.keys.ArrowLeft) ? 1 : 0);
     var ky = ((this.keys.KeyS || this.keys.ArrowDown) ? 1 : 0) - ((this.keys.KeyW || this.keys.ArrowUp) ? 1 : 0);
-    if (this.joy.active && (Math.abs(this.joy.dx) > 0.1 || Math.abs(this.joy.dy) > 0.1)) {
+    if (this.joy.active && (Math.abs(this.joy.dx) > 0.01 || Math.abs(this.joy.dy) > 0.01)) {
       this.state.moveX = this.joy.dx;
       this.state.moveY = this.joy.dy;
     } else {

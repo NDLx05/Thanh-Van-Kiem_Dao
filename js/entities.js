@@ -74,6 +74,12 @@
     this.comboStep = 0;
     this.comboResetTimer = 0;
     this.attackHitSet = {};
+    this.attackBufferTimer = 0;
+    this.bufferedAttackAngle = null;
+    this.dashBufferTimer = 0;
+    this.dashBufferX = 0;
+    this.dashBufferY = 0;
+    this._moving = false;
 
     this.transformTimer = 0;
     this.exhaustTimer = 0;
@@ -261,7 +267,15 @@
   };
 
   Player.prototype.startDash = function (game, moveX, moveY) {
-    if (this.dead || this.dashCd > 0 || this.dashTimer > 0) return false;
+    if (this.dead) return false;
+    if (this.dashCd > 0 || this.dashTimer > 0) {
+      if (this.dashCd <= 0.16 && this.dashTimer <= 0.12) {
+        this.dashBufferTimer = 0.16;
+        this.dashBufferX = moveX || 0;
+        this.dashBufferY = moveY || 0;
+      }
+      return false;
+    }
     var cost = this.isTransformed() ? TK.CFG.DASH_QI * 0.5 : TK.CFG.DASH_QI;
     if (this.qiDepleted || this.qi < cost) {
       if (game) {
@@ -270,6 +284,7 @@
       }
       return false;
     }
+    this.dashBufferTimer = 0;
     this.qi = Math.max(0, this.qi - cost);
     var ang = (Math.abs(moveX) > 0.1 || Math.abs(moveY) > 0.1)
       ? Math.atan2(moveY, moveX)
@@ -291,7 +306,14 @@
   };
 
   Player.prototype.startAttack = function (game, aimAngleOverride) {
-    if (this.dead || this.dashTimer > 0 || this.attackTimer > 0.04) return false;
+    if (this.dead) return false;
+    if (this.dashTimer > 0 || this.attackTimer > 0.04) {
+      this.attackBufferTimer = 0.16;
+      this.bufferedAttackAngle = (typeof aimAngleOverride === 'number' && Number.isFinite(aimAngleOverride)) ? aimAngleOverride : null;
+      return false;
+    }
+    this.attackBufferTimer = 0;
+    this.bufferedAttackAngle = null;
     if (typeof aimAngleOverride === 'number' && Number.isFinite(aimAngleOverride)) {
       this.aimAngle = aimAngleOverride;
     }
@@ -403,6 +425,7 @@
       : (this.isExhausted() ? TK.CFG.EXHAUST_SPEED_MULT : 1.0);
 
     // Movement / Dash
+    this._moving = false;
     if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       world.resolveMove(this, this.dashVx * dt, this.dashVy * dt, this.isFlying || true, false);
@@ -423,6 +446,7 @@
       var my = inputState.moveY || 0;
       var mag = Math.hypot(mx, my);
       if (mag > 0.01) {
+        this._moving = true;
         var nx = mx / Math.max(1, mag);
         var ny = my / Math.max(1, mag);
         var spd = (this.isFlying ? TK.CFG.FLY_SPEED : TK.CFG.MOVE_SPEED) * speedMult;
@@ -491,11 +515,28 @@
         game.resolvePlayerMeleeHit(this.x, this.y, this.attackAngle, this.comboStep, this.attackHitSet);
       }
     }
+
+    if (this.dashBufferTimer > 0) {
+      this.dashBufferTimer = Math.max(0, this.dashBufferTimer - dt);
+      if (this.dashCd <= 0 && this.dashTimer <= 0) {
+        this.dashBufferTimer = 0;
+        this.startDash(game, this.dashBufferX || inputState.moveX || 0, this.dashBufferY || inputState.moveY || 0);
+      }
+    }
+
+    if (this.attackBufferTimer > 0) {
+      this.attackBufferTimer = Math.max(0, this.attackBufferTimer - dt);
+      if (this.dashTimer <= 0 && this.attackTimer <= 0.04) {
+        var bufAng = this.bufferedAttackAngle;
+        this.attackBufferTimer = 0;
+        this.bufferedAttackAngle = null;
+        this.startAttack(game, bufAng !== null ? bufAng : (game.input ? game.input.getSoftAimAngle(TK.CFG.SOFT_AIM_RANGE) : this.aimAngle));
+      }
+    }
   };
 
   Player.prototype.collectYSorted = function (outList, sprites) {
     if (this.dead) return;
-    var self = this;
     var anim = 'idle';
     var frame = Math.floor(this.animTimer * 4) % 4;
 
@@ -513,7 +554,7 @@
     } else if (this.isFlying) {
       anim = 'fly';
       frame = Math.floor(this.animTimer * 9) % 4;
-    } else if (Math.abs((window.TK.game && window.TK.game.input.state.moveX) || 0) > 0.05 || Math.abs((window.TK.game && window.TK.game.input.state.moveY) || 0) > 0.05) {
+    } else if (this._moving) {
       anim = 'run';
       frame = Math.floor(this.animTimer * 11) % 6;
     }
@@ -525,35 +566,13 @@
     var alpha = (this.iframeTimer > 0 && this.hurtTimer <= 0 && Math.floor(this.animTimer * 22) % 2 === 0) ? 0.6 : 1;
 
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        // Orbiting pixel talismans/swordlets for Trúc Cơ+ (Realm >= 1)
-        if (self.realmIdx >= 1 || self.isTransformed()) {
-          var orbCount = self.isTransformed() ? 4 : self.realmIdx;
-          var rCol = self.isTransformed() ? '#ffe066' : self.getRealmInfo().color;
-          for (var i = 0; i < orbCount; i++) {
-            var a = self.animTimer * 3.2 + (i * Math.PI * 2) / orbCount;
-            var ox = self.x - camX + Math.cos(a) * 14;
-            var oy = self.y - self.flyZ - 14 - camY + Math.sin(a) * 6;
-            ctx.fillStyle = rCol;
-            ctx.fillRect(Math.round(ox) - 1, Math.round(oy) - 1, 2, 2);
-          }
-        }
-        sprites.drawPlayer(ctx, self.x - camX, self.y - camY, {
-          dir: self.facing,
-          anim: anim,
-          frame: frame,
-          realm: self.realmIdx,
-          transformed: self.isTransformed(),
-          tint: tint,
-          alpha: alpha,
-          flyLiftY: self.flyZ,
-          time: self.animTimer
-        });
-        if (self.isExhausted()) {
-          sprites.drawIcon(ctx, 'exhaust', self.x - camX, self.y - self.flyZ - 44 - camY + Math.round(Math.sin(self.animTimer * 9) * 2), 0, 1);
-        }
-      }
+      type: 'player',
+      ref: this,
+      anim: anim,
+      frame: frame,
+      tint: tint,
+      alpha: alpha,
+      sortY: this.y
     });
   };
 
@@ -667,15 +686,12 @@
     }
   };
 
-  Projectile.prototype.collectYSorted = function (outList, sprites) {
+  Projectile.prototype.collectYSorted = function (outList) {
     if (!this.alive) return;
-    var self = this;
     outList.push({
-      sortY: this.targetY !== null ? this.targetY : this.y,
-      draw: function (ctx, camX, camY) {
-        var drawY = self.y - (self.fromPlayer ? 12 : (self.kind === 'skySword' ? 0 : 12));
-        sprites.drawProjectile(ctx, self.kind, self.x - camX, drawY - camY, self.angle, Math.floor(self.animTimer * 10), 1);
-      }
+      type: 'proj',
+      ref: this,
+      sortY: this.targetY !== null ? this.targetY : this.y
     });
   };
 
@@ -716,15 +732,12 @@
     }
   };
 
-  TuViOrb.prototype.collectYSorted = function (outList, sprites) {
+  TuViOrb.prototype.collectYSorted = function (outList) {
     if (!this.alive) return;
-    var self = this;
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        var bob = Math.round(Math.sin(self.age * 8) * 2);
-        sprites.drawIcon(ctx, 'tuviOrb', self.x - camX, self.y - 6 + bob - camY, 0, 1);
-      }
+      type: 'orb',
+      ref: this,
+      sortY: this.y
     });
   };
 
@@ -752,13 +765,11 @@
     return true;
   };
 
-  Chest.prototype.collectYSorted = function (outList, sprites) {
-    var self = this;
+  Chest.prototype.collectYSorted = function (outList) {
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        sprites.drawProp(ctx, self.opened ? 'chest_open' : 'chest_closed', self.x - camX, self.y - camY, 0, 1);
-      }
+      type: 'chest',
+      ref: this,
+      sortY: this.y
     });
   };
 
@@ -928,9 +939,8 @@
     ctx.restore();
   };
 
-  Enemy.prototype.collectYSorted = function (outList, sprites) {
+  Enemy.prototype.collectYSorted = function (outList) {
     if (!this.alive || !this.active) return;
-    var self = this;
     var anim = 'idle';
     var frame = 0;
     if (this.hurtTimer > 0) anim = 'hurt';
@@ -940,27 +950,12 @@
     else frame = Math.floor(this.animTimer * 3) % 2;
 
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        sprites.drawEnemy(ctx, self.typeId, self.x - camX, self.y - camY, {
-          dir: self.facing,
-          anim: anim,
-          frame: frame,
-          tint: self.flashTimer > 0 ? '#ffffff' : null,
-          alpha: 1
-        });
-        if (self.state === 'windup') {
-          sprites.drawIcon(ctx, 'alert', self.x - camX, self.y - 38 - camY, 0, 1);
-        }
-        if (self.hp < self.maxHp) {
-          var bx = Math.round(self.x - 10 - camX);
-          var by = Math.round(self.y - 34 - camY);
-          ctx.fillStyle = '#0c0812';
-          ctx.fillRect(bx, by, 20, 3);
-          ctx.fillStyle = self.spark || '#ff4769';
-          ctx.fillRect(bx + 1, by + 1, Math.max(1, Math.round(18 * (self.hp / self.maxHp))), 1);
-        }
-      }
+      type: 'enemy',
+      ref: this,
+      anim: anim,
+      frame: frame,
+      tint: this.flashTimer > 0 ? '#ffffff' : null,
+      sortY: this.y
     });
   };
 
@@ -1126,22 +1121,17 @@
     }
   };
 
-  MiniBoss.prototype.collectYSorted = function (outList, sprites) {
+  MiniBoss.prototype.collectYSorted = function (outList) {
     if (!this.alive) return;
-    var self = this;
     var anim = this.state === 'idle' ? 'walk' : this.state;
     var frame = Math.floor(this.animTimer * 6) % 2;
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        sprites.drawMiniBoss(ctx, self.id, self.x - camX, self.y - camY, {
-          dir: self.facing,
-          anim: anim,
-          frame: frame,
-          tint: self.flashTimer > 0 ? '#ffffff' : null,
-          alpha: 1
-        });
-      }
+      type: 'miniboss',
+      ref: this,
+      anim: anim,
+      frame: frame,
+      tint: this.flashTimer > 0 ? '#ffffff' : null,
+      sortY: this.y
     });
   };
 
@@ -1395,22 +1385,17 @@
     }
   };
 
-  FinalBoss.prototype.collectYSorted = function (outList, sprites) {
+  FinalBoss.prototype.collectYSorted = function (outList) {
     if (!this.alive) return;
-    var self = this;
     var anim = this.state === 'idle' ? 'walk' : this.state;
     var frame = Math.floor(this.animTimer * 7) % 3;
     outList.push({
-      sortY: this.y,
-      draw: function (ctx, camX, camY) {
-        sprites.drawBoss(ctx, self.x - camX, self.y - camY, {
-          dir: self.facing,
-          anim: anim,
-          frame: frame,
-          tint: self.flashTimer > 0 ? '#ffffff' : null,
-          alpha: 1
-        });
-      }
+      type: 'boss',
+      ref: this,
+      anim: anim,
+      frame: frame,
+      tint: this.flashTimer > 0 ? '#ffffff' : null,
+      sortY: this.y
     });
   };
 

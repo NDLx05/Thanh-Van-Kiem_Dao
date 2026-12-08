@@ -73,68 +73,88 @@
     }
   };
 
+  var _rampRgbCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var _bakeImgCache = {};
+
+  function hexToRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function getRampRgb(ramps) {
+    if (_rampRgbCache && _rampRgbCache.has(ramps)) return _rampRgbCache.get(ramps);
+    var rgbCache = {};
+    for (var mk in ramps) {
+      if (Object.prototype.hasOwnProperty.call(ramps, mk)) {
+        var list = ramps[mk];
+        var out = new Array(list.length);
+        for (var i = 0; i < list.length; i++) out[i] = hexToRgb(list[i]);
+        rgbCache[mk] = out;
+      }
+    }
+    if (_rampRgbCache) _rampRgbCache.set(ramps, rgbCache);
+    return rgbCache;
+  }
+
   // Bake PixelBuf into target ctx at (ox, oy) with automatic Selective Outlines + Top-Left Rim-Light
   PixelBuf.prototype.bakeTo = function (ctx, ox, oy, ramps, opts) {
     var w = this.w;
     var h = this.h;
     var mat = this.mat;
     var tone = this.tone;
-    var img = ctx.createImageData(w, h);
+    var imgKey = w + 'x' + h;
+    var img = _bakeImgCache[imgKey];
+    if (!img) {
+      img = ctx.createImageData(w, h);
+      _bakeImgCache[imgKey] = img;
+    } else {
+      img.data.fill(0);
+    }
     var data = img.data;
     var rimRgb = opts && opts.rimRgb ? opts.rimRgb : null;
     var emissiveMats = opts && opts.emissiveMats ? opts.emissiveMats : null;
-
-    function hexToRgb(hex) {
-      var n = parseInt(hex.slice(1), 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    }
-
-    var rgbCache = {};
-    for (var mk in ramps) {
-      if (Object.prototype.hasOwnProperty.call(ramps, mk)) {
-        rgbCache[mk] = ramps[mk].map(hexToRgb);
-      }
-    }
+    var rgbCache = (opts && opts.rgbCache) ? opts.rgbCache : getRampRgb(ramps);
 
     // 4-neighbor check to place selective colored outline INSIDE/AROUND silhouette cleanly
     for (var y = 0; y < h; y++) {
+      var rowBase = y * w;
       for (var x = 0; x < w; x++) {
-        var idx = y * w + x;
+        var idx = rowBase + x;
         var m = mat[idx];
         var pIdx = idx * 4;
         if (m !== 0) {
           var ramp = rgbCache[m] || rgbCache[1];
-          var tn = Math.max(0, Math.min(ramp.length - 1, tone[idx]));
+          var tn = tone[idx];
+          if (tn < 0) tn = 0;
+          else if (tn >= ramp.length) tn = ramp.length - 1;
           var col = ramp[tn];
 
           // Top-left rim light detection for key silhouette faces
-          var isTopEdge = (y === 0 || mat[(y - 1) * w + x] === 0);
-          var isLeftEdge = (x === 0 || mat[y * w + (x - 1)] === 0);
+          var isTopEdge = (y === 0 || mat[idx - w] === 0);
+          var isLeftEdge = (x === 0 || mat[idx - 1] === 0);
           if (rimRgb && (isTopEdge || isLeftEdge) && (!emissiveMats || !emissiveMats[m]) && tn >= 2) {
-            col = [
-              Math.min(255, Math.round(col[0] * 0.62 + rimRgb[0] * 0.38)),
-              Math.min(255, Math.round(col[1] * 0.62 + rimRgb[1] * 0.38)),
-              Math.min(255, Math.round(col[2] * 0.62 + rimRgb[2] * 0.38))
-            ];
+            data[pIdx] = Math.min(255, Math.round(col[0] * 0.62 + rimRgb[0] * 0.38));
+            data[pIdx + 1] = Math.min(255, Math.round(col[1] * 0.62 + rimRgb[1] * 0.38));
+            data[pIdx + 2] = Math.min(255, Math.round(col[2] * 0.62 + rimRgb[2] * 0.38));
+          } else {
+            data[pIdx] = col[0];
+            data[pIdx + 1] = col[1];
+            data[pIdx + 2] = col[2];
           }
-
-          data[pIdx] = col[0];
-          data[pIdx + 1] = col[1];
-          data[pIdx + 2] = col[2];
           data[pIdx + 3] = 255;
         } else {
           // Empty pixel: check 4-neighbors for selective colored outline (sel-out)
-          var nUp = y > 0 ? mat[(y - 1) * w + x] : 0;
-          var nDn = y < h - 1 ? mat[(y + 1) * w + x] : 0;
-          var nLf = x > 0 ? mat[y * w + (x - 1)] : 0;
-          var nRt = x < w - 1 ? mat[y * w + (x + 1)] : 0;
+          var nUp = y > 0 ? mat[idx - w] : 0;
+          var nDn = y < h - 1 ? mat[idx + w] : 0;
+          var nLf = x > 0 ? mat[idx - 1] : 0;
+          var nRt = x < w - 1 ? mat[idx + 1] : 0;
           var neighborMat = nUp || nLf || nDn || nRt;
           if (neighborMat !== 0) {
             var oRamp = rgbCache[neighborMat] || rgbCache[1];
             // Selective outline: top-left lit outlines use slightly softer mid-dark tone (index 1 if emissive/bright, else index 0)
             var isLitSide = (nDn !== 0 || nRt !== 0) && !(nUp !== 0 && nLf !== 0);
-            var outIdx = (emissiveMats && emissiveMats[neighborMat]) ? 1 : (isLitSide ? 0 : 0);
-            var oc = oRamp[Math.min(outIdx, oRamp.length - 1)];
+            var outIdx = (emissiveMats && emissiveMats[neighborMat]) ? 1 : 0;
+            var oc = oRamp[outIdx < oRamp.length ? outIdx : oRamp.length - 1];
             // Lighten slightly on top-left sel-out edge for modern crispness
             var lift = isLitSide ? 14 : 0;
             data[pIdx] = Math.min(255, oc[0] + lift);
@@ -146,10 +166,8 @@
       }
     }
 
-    // Put via tiny scratch if ox/oy needed cleanly without overwriting neighboring atlas frames
-    var tmp = makeCanvas(w, h);
-    tmp.getContext('2d').putImageData(img, 0, 0);
-    ctx.drawImage(tmp, ox, oy);
+    // Destination atlas cells [ox, oy, w, h] are strictly disjoint on freshly allocated canvases
+    ctx.putImageData(img, ox, oy);
   };
 
   // --- MODERN HUE-SHIFTED PALETTE RAMPS ---
@@ -968,6 +986,7 @@
   };
 
   // --- SPRITE BANK ---
+  var _tintCanvas = makeCanvas(64, 64);
   var _state = {
     initialized: false,
     bootMs: 0,
@@ -980,8 +999,12 @@
     props: {},
     projectiles: {},
     icons: {},
+    shadows: {},
     slashCanvases: {},
-    tintScratch: makeCanvas(64, 64),
+    tintScratch: _tintCanvas,
+    tintScratchCtx: _tintCanvas.getContext('2d'),
+    warmQueue: [],
+    warmDone: false,
     useCounter: 0
   };
 
@@ -1182,6 +1205,44 @@
         ctx.fillStyle = '#ffe066'; ctx.fillRect(3, 10, 4, 3);
       })
     };
+
+    function makeShadow(rx) {
+      var ry = Math.max(2, Math.round(rx * 0.42));
+      var w = (rx + 2) * 2;
+      var h = (ry + 2) * 2;
+      var c = makeCanvas(w, h);
+      var sctx = c.getContext('2d');
+      sctx.fillStyle = 'rgba(6, 10, 20, 0.44)';
+      sctx.beginPath();
+      sctx.ellipse(w * 0.5, h * 0.5, rx, ry, 0, 0, Math.PI * 2);
+      sctx.fill();
+      return { canvas: c, w: w, h: h, hw: w * 0.5, hh: h * 0.5 };
+    }
+    _state.shadows = {
+      normal: makeShadow(8),
+      miniboss: makeShadow(12),
+      boss: makeShadow(16),
+      prop_lg: makeShadow(24)
+    };
+  }
+
+  function calcAtlasBytes() {
+    var bytes = 0;
+    var k;
+    for (k in _state.playerAtlases) {
+      var c = _state.playerAtlases[k].canvas;
+      bytes += c.width * c.height * 4;
+    }
+    for (k in _state.enemyAtlases) {
+      var ec = _state.enemyAtlases[k];
+      bytes += ec.width * ec.height * 4;
+    }
+    for (k in _state.miniBossAtlases) {
+      var mc = _state.miniBossAtlases[k].canvas;
+      bytes += mc.width * mc.height * 4;
+    }
+    if (_state.bossAtlas) bytes += _state.bossAtlas.width * _state.bossAtlas.height * 4;
+    return bytes;
   }
 
   var Sprites = {
@@ -1220,8 +1281,43 @@
       buildProjectilesAndIcons();
       bakePlayerAtlas(initialRealmIdx || 0, false);
       bakePlayerAtlas(0, true);
+      _state.warmQueue = [
+        { type: 'enemy', id: 'bamboo_melee' },
+        { type: 'enemy', id: 'bamboo_ranged' },
+        { type: 'enemy', id: 'ice_melee' },
+        { type: 'enemy', id: 'ice_ranged' },
+        { type: 'enemy', id: 'fire_melee' },
+        { type: 'enemy', id: 'fire_ranged' },
+        { type: 'enemy', id: 'demon_melee' },
+        { type: 'enemy', id: 'demon_ranged' }
+      ];
+      _state.warmDone = false;
       _state.initialized = true;
       _state.bootMs = Math.round((performance.now() - t0) * 10) / 10;
+    },
+
+    warmStep: function () {
+      if (_state.warmDone) return false;
+      while (_state.warmQueue.length > 0) {
+        var item = _state.warmQueue.shift();
+        if (item.type === 'enemy' && _state.enemyAtlases[item.id]) continue;
+        if (item.type === 'miniboss' && _state.miniBossAtlases[item.id]) continue;
+        if (item.type === 'boss' && _state.bossAtlas) continue;
+
+        var estBytes = item.type === 'enemy' ? 442368 : (item.type === 'miniboss' ? (Object.keys(_state.miniBossAtlases).length >= 2 ? 0 : 1171456) : 2293760);
+        if ((calcAtlasBytes() + estBytes) > 9.4 * 1024 * 1024) {
+          _state.warmQueue.length = 0;
+          _state.warmDone = true;
+          return false;
+        }
+        if (item.type === 'enemy') bakeEnemyAtlas(item.id);
+        else if (item.type === 'miniboss') bakeMiniBossAtlas(item.id);
+        else bakeFinalBossAtlas();
+        if (_state.warmQueue.length === 0) _state.warmDone = true;
+        return !_state.warmDone;
+      }
+      _state.warmDone = true;
+      return false;
     },
 
     ensurePlayerRealm: function (realmIdx) { bakePlayerAtlas(realmIdx || 0, false); },
@@ -1230,21 +1326,7 @@
     ensureBoss: function () { return bakeFinalBossAtlas(); },
 
     getStats: function () {
-      var bytes = 0;
-      var k;
-      for (k in _state.playerAtlases) {
-        var c = _state.playerAtlases[k].canvas;
-        bytes += c.width * c.height * 4;
-      }
-      for (k in _state.enemyAtlases) {
-        var ec = _state.enemyAtlases[k];
-        bytes += ec.width * ec.height * 4;
-      }
-      for (k in _state.miniBossAtlases) {
-        var mc = _state.miniBossAtlases[k].canvas;
-        bytes += mc.width * mc.height * 4;
-      }
-      if (_state.bossAtlas) bytes += _state.bossAtlas.width * _state.bossAtlas.height * 4;
+      var bytes = calcAtlasBytes();
       return {
         bootMs: _state.bootMs,
         atlasCount: Object.keys(_state.playerAtlases).length + Object.keys(_state.enemyAtlases).length + Object.keys(_state.miniBossAtlases).length + (_state.bossAtlas ? 1 : 0),
@@ -1288,15 +1370,29 @@
       }
     },
 
+    drawFrameFast: function (ctx, ref, x, y, alpha) {
+      if (!ref || !ref.sheet) return;
+      var dx = Math.round(x - ref.anchorX);
+      var dy = Math.round(y - ref.footY);
+      if (alpha !== undefined && alpha < 1) {
+        var prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * Math.max(0, alpha);
+        ctx.drawImage(ref.sheet, ref.sx, ref.sy, ref.sw, ref.sh, dx, dy, ref.sw, ref.sh);
+        ctx.globalAlpha = prevAlpha;
+      } else {
+        ctx.drawImage(ref.sheet, ref.sx, ref.sy, ref.sw, ref.sh, dx, dy, ref.sw, ref.sh);
+      }
+    },
+
     drawFrameTinted: function (ctx, ref, x, y, tintColor, alpha) {
       if (!ref || !ref.sheet) return;
       var dx = Math.round(x - ref.anchorX);
       var dy = Math.round(y - ref.footY);
-      ctx.save();
-      if (alpha !== undefined && alpha < 1) ctx.globalAlpha = Math.max(0, alpha);
+      var hasAlpha = (alpha !== undefined && alpha < 1);
+      var prevAlpha = hasAlpha ? ctx.globalAlpha : 1;
+      if (hasAlpha) ctx.globalAlpha = prevAlpha * Math.max(0, alpha);
       if (tintColor) {
-        var sc = _state.tintScratch;
-        var sctx = sc.getContext('2d');
+        var sctx = _state.tintScratchCtx;
         sctx.globalCompositeOperation = 'source-over';
         sctx.clearRect(0, 0, ref.sw, ref.sh);
         sctx.drawImage(ref.sheet, ref.sx, ref.sy, ref.sw, ref.sh, 0, 0, ref.sw, ref.sh);
@@ -1304,11 +1400,11 @@
         sctx.fillStyle = tintColor;
         sctx.fillRect(0, 0, ref.sw, ref.sh);
         sctx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(sc, 0, 0, ref.sw, ref.sh, dx, dy, ref.sw, ref.sh);
+        ctx.drawImage(_state.tintScratch, 0, 0, ref.sw, ref.sh, dx, dy, ref.sw, ref.sh);
       } else {
         ctx.drawImage(ref.sheet, ref.sx, ref.sy, ref.sw, ref.sh, dx, dy, ref.sw, ref.sh);
       }
-      ctx.restore();
+      if (hasAlpha) ctx.globalAlpha = prevAlpha;
     },
 
     drawPlayer: function (ctx, x, y, opts) {
@@ -1373,22 +1469,28 @@
       var meta = PROP_META[propId];
       if (!frames || !meta) return;
       var f = (frameIdx || 0) % frames.length;
-      ctx.save();
-      if (alpha !== undefined && alpha < 1) ctx.globalAlpha = Math.max(0, alpha);
-      ctx.drawImage(frames[f], Math.round(x - meta.anchorX), Math.round(y - meta.footY));
-      ctx.restore();
+      if (alpha !== undefined && alpha < 1) {
+        var prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * alpha;
+        ctx.drawImage(frames[f], Math.round(x - meta.anchorX), Math.round(y - meta.footY));
+        ctx.globalAlpha = prevAlpha;
+      } else {
+        ctx.drawImage(frames[f], Math.round(x - meta.anchorX), Math.round(y - meta.footY));
+      }
     },
 
     drawShadow: function (ctx, sizeKey, x, y, scale) {
-      var rx = sizeKey === 'boss' ? 16 : (sizeKey === 'miniboss' ? 12 : (sizeKey === 'prop_lg' ? 24 : 8));
-      var ry = Math.max(2, Math.round(rx * 0.42));
+      var key = (sizeKey === 'boss' || sizeKey === 'miniboss' || sizeKey === 'prop_lg') ? sizeKey : 'normal';
+      var sh = _state.shadows[key];
+      if (!sh) return;
       var s = scale || 1;
-      ctx.save();
-      ctx.fillStyle = 'rgba(6, 10, 20, 0.44)';
-      ctx.beginPath();
-      ctx.ellipse(Math.round(x), Math.round(y), Math.max(2, Math.round(rx * s)), Math.max(1, Math.round(ry * s)), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (s === 1) {
+        ctx.drawImage(sh.canvas, Math.round(x - sh.hw), Math.round(y - sh.hh));
+      } else {
+        var w = Math.max(4, Math.round(sh.w * s));
+        var h = Math.max(2, Math.round(sh.h * s));
+        ctx.drawImage(sh.canvas, Math.round(x - w * 0.5), Math.round(y - h * 0.5), w, h);
+      }
     },
 
     drawSlashArc: function (ctx, x, y, angleRad, comboStep, frameIdx, isTransformed, alpha) {
@@ -1462,10 +1564,14 @@
     drawIcon: function (ctx, iconId, x, y, frameIdx, alpha) {
       var img = _state.icons[iconId];
       if (!img) return;
-      ctx.save();
-      if (alpha !== undefined && alpha < 1) ctx.globalAlpha = alpha;
-      ctx.drawImage(img, Math.round(x - img.width * 0.5), Math.round(y - img.height * 0.5));
-      ctx.restore();
+      if (alpha !== undefined && alpha < 1) {
+        var prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * alpha;
+        ctx.drawImage(img, Math.round(x - img.width * 0.5), Math.round(y - img.height * 0.5));
+        ctx.globalAlpha = prevAlpha;
+      } else {
+        ctx.drawImage(img, Math.round(x - img.width * 0.5), Math.round(y - img.height * 0.5));
+      }
     },
 
     drawPixelText: function (ctx, text, cx, cy, color, scale, outlineColor) {

@@ -5,6 +5,8 @@
     this.game = game;
     this.toastTimer = 0;
     this.hudTimer = 0;
+    this.minimapTimer = 0;
+    this._cache = {};
 
     this.el = {
       screenTitle: document.getElementById('screen-title'),
@@ -95,6 +97,7 @@
       btnRestart: document.getElementById('btn-restart')
     };
 
+    this._minimapCtx = this.el.minimapCanvas ? this.el.minimapCanvas.getContext('2d') : null;
     this._bindEvents();
   }
 
@@ -226,6 +229,35 @@
     wrap.classList.add('shake');
   };
 
+  UIController.prototype._setText = function (key, el, val) {
+    if (el && this._cache[key] !== val) {
+      this._cache[key] = val;
+      el.textContent = val;
+    }
+  };
+
+  UIController.prototype._setWidth = function (key, el, val) {
+    if (el && this._cache[key] !== val) {
+      this._cache[key] = val;
+      el.style.width = val;
+    }
+  };
+
+  UIController.prototype._setClass = function (key, el, cls, on) {
+    var b = !!on;
+    if (el && this._cache[key] !== b) {
+      this._cache[key] = b;
+      el.classList.toggle(cls, b);
+    }
+  };
+
+  UIController.prototype._setColor = function (key, el, val) {
+    if (el && this._cache[key] !== val) {
+      this._cache[key] = val;
+      el.style.color = val;
+    }
+  };
+
   UIController.prototype.update = function (dt, player, activeBoss, nearInteract, world, chests, bosses) {
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
@@ -233,79 +265,87 @@
     }
 
     this.hudTimer += dt;
-    if (dt > 0 && this.hudTimer < 0.066) return; // Throttle HUD/Minimap cleanly at ~15Hz for mobile battery!
-    this.hudTimer = 0;
+    this.minimapTimer += dt;
 
-    var hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
-    this.el.barHpFill.style.width = hpPct.toFixed(1) + '%';
-    this.el.barHpTrail.style.width = hpPct.toFixed(1) + '%';
-    this.el.valHp.textContent = Math.ceil(player.hp) + '/' + player.maxHp;
+    if (dt === 0 || this.hudTimer >= 0.08) {
+      this.hudTimer = 0;
 
-    var qiPct = Math.max(0, Math.min(100, (player.qi / player.maxQi) * 100));
-    this.el.barQiFill.style.width = qiPct.toFixed(1) + '%';
-    this.el.barQiFill.classList.toggle('depleted', player.qiDepleted);
-    this.el.qiThresholdMark.classList.toggle('hidden', !player.qiDepleted);
-    this.el.valQi.textContent = Math.round(player.qi) + '/' + player.maxQi;
+      var hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+      var hpW = hpPct.toFixed(1) + '%';
+      this._setWidth('hpW', this.el.barHpFill, hpW);
+      this._setWidth('hpTrail', this.el.barHpTrail, hpW);
+      this._setText('hpVal', this.el.valHp, Math.ceil(player.hp) + '/' + player.maxHp);
 
-    var ragePct = Math.max(0, Math.min(100, (player.rage / TK.CFG.MAX_RAGE) * 100));
-    this.el.barRageFill.style.width = ragePct.toFixed(1) + '%';
-    this.el.rageTrack.classList.toggle('rage-full', player.rage >= TK.CFG.MAX_RAGE && !player.isTransformed());
-    this.el.valRage.textContent = player.isTransformed() ? 'PHÁP TƯỚNG' : Math.floor(ragePct) + '%';
+      var qiPct = Math.max(0, Math.min(100, (player.qi / player.maxQi) * 100));
+      this._setWidth('qiW', this.el.barQiFill, qiPct.toFixed(1) + '%');
+      this._setClass('qiDep', this.el.barQiFill, 'depleted', player.qiDepleted);
+      this._setClass('qiMark', this.el.qiThresholdMark, 'hidden', !player.qiDepleted);
+      this._setText('qiVal', this.el.valQi, Math.round(player.qi) + '/' + player.maxQi);
 
-    for (var i = 0; i < this.el.pillSlots.length; i++) {
-      this.el.pillSlots[i].classList.toggle('empty', i >= player.pills);
-    }
+      var ragePct = Math.max(0, Math.min(100, (player.rage / TK.CFG.MAX_RAGE) * 100));
+      var rageFull = player.rage >= TK.CFG.MAX_RAGE && !player.isTransformed();
+      this._setWidth('rageW', this.el.barRageFill, ragePct.toFixed(1) + '%');
+      this._setClass('rageFull', this.el.rageTrack, 'rage-full', rageFull);
+      this._setText('rageVal', this.el.valRage, player.isTransformed() ? 'PHÁP TƯỚNG' : Math.floor(ragePct) + '%');
 
-    this.el.tuviDisplay.textContent = String(player.tuvi);
-    var rInfo = player.getRealmInfo();
-    this.el.realmBadge.textContent = rInfo.name;
-    this.el.realmBadge.style.color = rInfo.color;
+      for (var i = 0; i < this.el.pillSlots.length; i++) {
+        this._setClass('pill_' + i, this.el.pillSlots[i], 'empty', i >= player.pills);
+      }
 
-    var canUp = player.canAffordAnyUpgrade();
-    this.el.btnPotential.classList.toggle('can-upgrade', canUp);
-    this.el.potentialDot.classList.toggle('hidden', !canUp);
+      this._setText('tuvi', this.el.tuviDisplay, String(player.tuvi));
+      var rInfo = player.getRealmInfo();
+      this._setText('realmName', this.el.realmBadge, rInfo.name);
+      this._setColor('realmColor', this.el.realmBadge, rInfo.color);
 
-    var bId = world.getBiomeAt(player.x, player.y);
-    this.el.regionName.textContent = world.getBiomeInfo(bId).name;
-    this.el.daytimeBadge.textContent = world.getDayPhase();
+      var canUp = player.canAffordAnyUpgrade();
+      this._setClass('canUp', this.el.btnPotential, 'can-upgrade', canUp);
+      this._setClass('upDot', this.el.potentialDot, 'hidden', !canUp);
 
-    this.el.badgeRageReady.classList.toggle('hidden', !(player.rage >= TK.CFG.MAX_RAGE && !player.isTransformed()));
-    this.el.badgeTransform.classList.toggle('hidden', !player.isTransformed());
-    if (player.isTransformed()) this.el.timeTransform.textContent = player.transformTimer.toFixed(1) + 's';
-    this.el.badgeExhaust.classList.toggle('hidden', !player.isExhausted());
-    if (player.isExhausted()) this.el.timeExhaust.textContent = player.exhaustTimer.toFixed(1) + 's';
-    this.el.badgeDepleted.classList.toggle('hidden', !player.qiDepleted);
-    this.el.badgeCircle.classList.toggle('hidden', !player.inCircle);
+      var bId = world.getBiomeAt(player.x, player.y);
+      this._setText('region', this.el.regionName, world.getBiomeInfo(bId).name);
+      this._setText('dayPhase', this.el.daytimeBadge, world.getDayPhase());
 
-    // Touch button visual states
-    if (this.el.btnTouchFly) this.el.btnTouchFly.classList.toggle('active', player.isFlying);
-    if (this.el.btnTouchTransform) this.el.btnTouchTransform.classList.toggle('ready', player.rage >= TK.CFG.MAX_RAGE && !player.isTransformed());
-    if (this.el.btnTouchInteract) {
-      this.el.btnTouchInteract.classList.toggle('hidden', !nearInteract);
-      if (nearInteract) this.el.btnTouchInteract.textContent = nearInteract.type === 'chest' ? 'Mở' : 'Trận';
-    }
+      this._setClass('bRage', this.el.badgeRageReady, 'hidden', !rageFull);
+      var isTrans = player.isTransformed();
+      this._setClass('bTrans', this.el.badgeTransform, 'hidden', !isTrans);
+      if (isTrans) this._setText('tTrans', this.el.timeTransform, player.transformTimer.toFixed(1) + 's');
+      var isEx = player.isExhausted();
+      this._setClass('bEx', this.el.badgeExhaust, 'hidden', !isEx);
+      if (isEx) this._setText('tEx', this.el.timeExhaust, player.exhaustTimer.toFixed(1) + 's');
+      this._setClass('bDep', this.el.badgeDepleted, 'hidden', !player.qiDepleted);
+      this._setClass('bCirc', this.el.badgeCircle, 'hidden', !player.inCircle);
 
-    // Boss HP Bar
-    var showBoss = !!(activeBoss && activeBoss.alive && activeBoss.active);
-    this.el.bossHud.classList.toggle('hidden', !showBoss);
-    if (showBoss) {
-      this.el.bossName.textContent = activeBoss.name;
-      var bp = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100));
-      this.el.bossHpFill.style.width = bp.toFixed(1) + '%';
-      this.el.bossHpTrail.style.width = bp.toFixed(1) + '%';
-      this.el.bossHpText.textContent = Math.ceil(activeBoss.hp) + ' / ' + activeBoss.maxHp;
-      if (activeBoss.currentSkillLabel) {
-        this.el.bossSkillTag.textContent = activeBoss.currentSkillLabel;
-        this.el.bossSkillTag.classList.remove('hidden');
-      } else {
-        this.el.bossSkillTag.classList.add('hidden');
+      // Touch button visual states
+      this._setClass('tFly', this.el.btnTouchFly, 'active', player.isFlying);
+      this._setClass('tTrans', this.el.btnTouchTransform, 'ready', rageFull);
+      this._setClass('tIntHide', this.el.btnTouchInteract, 'hidden', !nearInteract);
+      if (nearInteract) {
+        this._setText('tIntTxt', this.el.btnTouchInteract, nearInteract.type === 'chest' ? 'Mở' : 'Trận');
+      }
+
+      // Boss HP Bar
+      var showBoss = !!(activeBoss && activeBoss.alive && activeBoss.active);
+      this._setClass('bShow', this.el.bossHud, 'hidden', !showBoss);
+      if (showBoss) {
+        this._setText('bName', this.el.bossName, activeBoss.name);
+        var bp = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100));
+        var bpW = bp.toFixed(1) + '%';
+        this._setWidth('bFill', this.el.bossHpFill, bpW);
+        this._setWidth('bTrail', this.el.bossHpTrail, bpW);
+        this._setText('bTxt', this.el.bossHpText, Math.ceil(activeBoss.hp) + ' / ' + activeBoss.maxHp);
+        if (activeBoss.currentSkillLabel) {
+          this._setText('bSkill', this.el.bossSkillTag, activeBoss.currentSkillLabel);
+          this._setClass('bSkillHide', this.el.bossSkillTag, 'hidden', false);
+        } else {
+          this._setClass('bSkillHide', this.el.bossSkillTag, 'hidden', true);
+        }
       }
     }
 
-    // Live Minimap
-    if (this.el.minimapCanvas) {
-      var mctx = this.el.minimapCanvas.getContext('2d');
-      world.drawMinimap(mctx, this.el.minimapCanvas.width, this.el.minimapCanvas.height, player, chests, bosses);
+    // Live Minimap (~5.5Hz throttle + cached 2D context)
+    if (this._minimapCtx && (dt === 0 || this.minimapTimer >= 0.18)) {
+      this.minimapTimer = 0;
+      world.drawMinimap(this._minimapCtx, this.el.minimapCanvas.width, this.el.minimapCanvas.height, player, chests, bosses);
     }
   };
 

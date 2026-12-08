@@ -294,7 +294,7 @@
     for (var i = 0; i < this.afterimages.length; i++) {
       var ai = this.afterimages[i];
       var r = ai.life / ai.maxLife;
-      TK.Sprites.drawFrameTinted(ctx, ai.ref, ai.x - camX, ai.y - camY, ai.tint, ai.alpha * r);
+      TK.Sprites.drawFrameFast(ctx, ai.ref, ai.x - camX, ai.y - camY, ai.alpha * r);
     }
   };
 
@@ -315,20 +315,17 @@
 
     for (i = 0; i < this.particles.length; i++) {
       var p = this.particles[i];
-      ctx.save();
       ctx.globalAlpha = Math.min(1, (p.life / p.maxLife) * 1.4);
       ctx.fillStyle = p.color;
       ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
-      ctx.restore();
     }
 
     for (i = 0; i < this.floatTexts.length; i++) {
       var ft = this.floatTexts[i];
-      ctx.save();
       ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.5);
       TK.drawPixelText(ctx, ft.text, ft.x - camX, ft.y - camY, ft.color, ft.scale);
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   };
 
   VFXSystem.prototype.drawWeather = function (ctx, viewW, viewH, biomeId) {
