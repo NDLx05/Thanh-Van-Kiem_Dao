@@ -1,0 +1,20 @@
+{
+  "name": "Thanh Vân Kiếm Đạo",
+  "short_name": "Thanh Vân Kiếm",
+  "description": "Game hành động Tu Tiên – Kiếm Hiệp 2D Pixel Art thế giới mở trên web và điện thoại.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090f1d",
+  "theme_color": "#0f1b30",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

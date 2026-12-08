@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1b30" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Thanh Vân Kiếm Đạo — Tu Tiên Thế Giới Mở</title>
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b1222'/%3E%3Crect x='7' y='2' width='2' height='10' fill='%237df8ff'/%3E%3Crect x='5' y='10' width='6' height='2' fill='%23ffd95c'/%3E%3C/svg%3E" />
+  <script>
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      var ml = document.createElement('link');
+      ml.rel = 'manifest';
+      ml.href = './manifest.json';
+      document.head.appendChild(ml);
+    }
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell" class="game-shell">
+    <canvas id="game-canvas" width="480" height="270"></canvas>
+
+    <!-- HUD OVERLAY -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="bars-panel">
+            <div class="bar-row">
+              <span class="bar-label lbl-hp">MÁU</span>
+              <div class="bar-track">
+                <div id="bar-hp-trail" class="bar-trail"></div>
+                <div id="bar-hp-fill" class="bar-fill fill-hp"></div>
+                <span id="val-hp" class="bar-val">120/120</span>
+              </div>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label lbl-qi">LINH</span>
+              <div class="bar-track">
+                <div id="bar-qi-fill" class="bar-fill fill-qi"></div>
+                <div id="qi-threshold-mark" class="qi-threshold hidden" title="Ngưỡng phục hồi 25%"></div>
+                <span id="val-qi" class="bar-val">100/100</span>
+              </div>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label lbl-rage">NỘ</span>
+              <div id="rage-track" class="bar-track">
+                <div id="bar-rage-fill" class="bar-fill fill-rage"></div>
+                <span id="val-rage" class="bar-val">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-status-row">
+            <div id="pill-slots" class="pill-slots" title="Bấm [Q] dùng Hồi Nguyên Đan (hồi 45% Máu)">
+              <span class="pill-key">[Q]</span>
+              <div class="pill-slot" data-slot="0"><span class="pill-gem"></span></div>
+              <div class="pill-slot" data-slot="1"><span class="pill-gem"></span></div>
+              <div class="pill-slot" data-slot="2"><span class="pill-gem"></span></div>
+            </div>
+
+            <div class="tuvi-box" title="Điểm Tu Vi [Tab]">
+              <span class="tuvi-icon">◆</span>
+              <strong id="tuvi-display">0</strong>
+            </div>
+
+            <span id="realm-badge" class="realm-badge">Luyện Khí</span>
+          </div>
+
+          <div id="status-badges" class="status-badges">
+            <span id="badge-rage-ready" class="badge badge-gold hidden">[R] HÓA DẠNG SẴN SÀNG!</span>
+            <span id="badge-transform" class="badge badge-transform hidden">PHÁP TƯỚNG <b id="time-transform">10.0s</b></span>
+            <span id="badge-exhaust" class="badge badge-exhaust hidden">HAO KIỆT <b id="time-exhaust">3.0s</b></span>
+            <span id="badge-depleted" class="badge badge-depleted hidden">CẠN KHÍ (Hồi 25%)</span>
+            <span id="badge-circle" class="badge badge-circle hidden">TỤ LINH TRẬN</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-top-actions">
+            <div class="region-pill">
+              <span id="region-name">Thanh Vân Trấn</span>
+              <span id="daytime-badge" class="daytime-badge">Bình Minh</span>
+            </div>
+            <button id="btn-potential" class="hud-btn" type="button" title="Tiềm Năng [Tab]">
+              <span>[Tab] Tiềm Năng</span>
+              <span id="potential-dot" class="upgrade-dot hidden">+</span>
+            </button>
+            <button id="btn-worldmap" class="hud-btn" type="button" title="Bản Đồ [M]">
+              <span>[M] Bản Đồ</span>
+            </button>
+            <button id="btn-sound" class="hud-btn" type="button" title="Âm SFX [N]">🔊</button>
+            <button id="btn-bgm" class="hud-btn" type="button" title="Nhạc nền">🎵</button>
+            <button id="btn-fullscreen" class="hud-btn" type="button" title="Toàn màn hình">⛶</button>
+          </div>
+          <div id="minimap-box" class="minimap-box" role="button" tabindex="0" title="Chạm mở Bản Đồ Thế Giới [M]">
+            <canvas id="minimap-canvas" width="120" height="90"></canvas>
+            <span class="minimap-tag">Bản Đồ</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="hud-toast" class="hud-toast hidden"></div>
+
+      <!-- BOSS HP BAR AT BOTTOM EDGE -->
+      <div id="boss-hud" class="boss-hud hidden">
+        <div class="boss-header">
+          <span id="boss-name" class="boss-name">HỘ PHÁP MA TƯỚNG</span>
+          <span id="boss-skill-tag" class="boss-skill-tag hidden">ĐỊA TRẢM</span>
+          <span id="boss-hp-text" class="boss-hp-text">1100 / 1100</span>
+        </div>
+        <div class="boss-bar-track">
+          <div id="boss-hp-trail" class="boss-hp-trail"></div>
+          <div id="boss-hp-fill" class="boss-hp-fill"></div>
+        </div>
+      </div>
+
+      <!-- DESKTOP KEYBIND HINTS -->
+      <div id="hud-hints" class="hud-hints">
+        <span><b>WASD</b> Chạy</span>
+        <span><b>Space/Shift</b> Ngự Kiếm</span>
+        <span><b>J/Chuột Trái</b> Chém</span>
+        <span><b>K/Chuột Phải</b> Né</span>
+        <span><b>Q</b> Đan</span>
+        <span><b>R</b> Hóa Dạng</span>
+        <span><b>E</b> Tương Tác</span>
+        <span><b>Tab</b> Tiềm Năng</span>
+        <span><b>M</b> Bản Đồ</span>
+        <span><b>N</b> Âm</span>
+      </div>
+
+      <!-- MOBILE LANDSCAPE TOUCH CONTROLS -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <div id="touch-joy-zone" class="touch-joy-zone">
+          <div id="touch-joy-base" class="touch-joy-base">
+            <div id="touch-joy-knob" class="touch-joy-knob"></div>
+          </div>
+        </div>
+
+        <div class="touch-right-cluster">
+          <button id="btn-touch-interact" class="touch-btn touch-sm hidden" type="button">Mở</button>
+          <button id="btn-touch-transform" class="touch-btn touch-sm touch-rage" type="button">Hóa</button>
+          <button id="btn-touch-pill" class="touch-btn touch-sm touch-pill" type="button">Đan</button>
+          <button id="btn-touch-fly" class="touch-btn touch-md touch-fly" type="button">Kiếm</button>
+          <button id="btn-touch-dash" class="touch-btn touch-md touch-dash" type="button">Né</button>
+          <button id="btn-touch-attack" class="touch-btn touch-lg touch-atk" type="button">Chém</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <div id="screen-title" class="overlay-screen title-screen">
+      <div class="title-card">
+        <div class="title-crest">✦ THẾ GIỚI MỞ TU TIÊN — PIXEL ART ✦</div>
+        <h1 class="game-title">THANH VÂN KIẾM ĐẠO</h1>
+        <p class="game-subtitle">Ngự Kiếm Vượt Vực • Khám Phá Ngũ Vực • Trảm Ma Đắc Đạo</p>
+
+        <div id="title-save-info" class="title-save-info hidden"></div>
+
+        <div class="title-cta-row">
+          <button id="btn-continue" class="pixel-btn primary-btn hidden" type="button">▶ Tiếp Tục Tu Luyện</button>
+          <button id="btn-new-game" class="pixel-btn primary-btn" type="button">✦ Tu Luyện Mới</button>
+        </div>
+
+        <div class="controls-grid">
+          <div class="ctrl-item"><span class="ctrl-keys"><kbd>WASD</kbd> <kbd>←↑↓→</kbd></span><span>Di chuyển 360°</span></div>
+          <div class="ctrl-item"><kbd>Space / Shift</kbd><span>Bật/Tắt Ngự Kiếm bay</span></div>
+          <div class="ctrl-item"><kbd>J / Chuột Trái</kbd><span>Chém 3 nhịp + Kiếm Khí</span></div>
+          <div class="ctrl-item"><kbd>K / Chuột Phải</kbd><span>Lướt Né (i-frame)</span></div>
+          <div class="ctrl-item"><kbd>Q</kbd><span>Hồi Nguyên Đan (3/lượt)</span></div>
+          <div class="ctrl-item"><kbd>R</kbd><span>Hóa Dạng Pháp Tướng</span></div>
+          <div class="ctrl-item"><kbd>Tab / M / E</kbd><span>Tiềm Năng / Bản Đồ / Mở</span></div>
+          <div class="ctrl-item"><kbd>Điện thoại</kbd><span>Joystick trái + Chạm phải</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- POTENTIAL UPGRADE MODAL -->
+    <div id="modal-potential" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <div>
+            <h2>BẢNG TIỀM NĂNG TU TIÊN</h2>
+            <div id="modal-realm-info" class="modal-sub">Cảnh giới: Luyện Khí (0/3 nâng cấp tới Trúc Cơ)</div>
+          </div>
+          <div class="modal-tuvi">
+            <span>◆ Tu Vi:</span>
+            <strong id="modal-tuvi-val">0</strong>
+          </div>
+        </div>
+
+        <div class="upgrade-list">
+          <div class="upgrade-card">
+            <div class="up-top">
+              <div>
+                <h3 class="up-name lbl-hp">Cân Cốt</h3>
+                <p class="up-desc">Máu tối đa &amp; Giảm ST</p>
+              </div>
+              <span id="lv-cancot" class="up-lv">Cấp 0/10</span>
+            </div>
+            <div id="stat-cancot" class="up-stat">Máu: 120 → 145</div>
+            <div class="up-actions">
+              <span id="cost-cancot" class="up-cost">30 Tu Vi</span>
+              <button id="btn-up-cancot" class="pixel-btn plus-btn" type="button">+</button>
+            </div>
+          </div>
+
+          <div class="upgrade-card">
+            <div class="up-top">
+              <div>
+                <h3 class="up-name lbl-qi">Linh Mạch</h3>
+                <p class="up-desc">Linh Lực &amp; Hồi khí</p>
+              </div>
+              <span id="lv-linhmach" class="up-lv">Cấp 0/10</span>
+            </div>
+            <div id="stat-linhmach" class="up-stat">Linh: 100 → 120</div>
+            <div class="up-actions">
+              <span id="cost-linhmach" class="up-cost">30 Tu Vi</span>
+              <button id="btn-up-linhmach" class="pixel-btn plus-btn" type="button">+</button>
+            </div>
+          </div>
+
+          <div class="upgrade-card">
+            <div class="up-top">
+              <div>
+                <h3 class="up-name lbl-rage">Kiếm Ý</h3>
+                <p class="up-desc">Sát thương &amp; Tầm khí</p>
+              </div>
+              <span id="lv-kiemy" class="up-lv">Cấp 0/10</span>
+            </div>
+            <div id="stat-kiemy" class="up-stat">Công: 22 → 28</div>
+            <div class="up-actions">
+              <span id="cost-kiemy" class="up-cost">30 Tu Vi</span>
+              <button id="btn-up-kiemy" class="pixel-btn plus-btn" type="button">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <span class="modal-hint">Bấm <kbd>Tab</kbd> hoặc <kbd>Esc</kbd> để đóng</span>
+          <button id="btn-close-potential" class="pixel-btn" type="button">Tiếp Tục</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE WORLD MAP MODAL -->
+    <div id="modal-worldmap" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-panel worldmap-panel">
+        <div class="modal-header">
+          <div>
+            <h2>BẢN ĐỒ THẾ GIỚI MỞ — NGŨ VỰC</h2>
+            <div id="worldmap-stats" class="modal-sub">Khám phá: 0% | Truyền tống: 1/5</div>
+          </div>
+          <button id="btn-close-worldmap" class="pixel-btn" type="button">Đóng [M]</button>
+        </div>
+
+        <div class="worldmap-body">
+          <div class="worldmap-canvas-wrap">
+            <canvas id="worldmap-canvas" width="300" height="225"></canvas>
+            <div class="wm-legend">
+              <span><i class="lg-dot lg-player"></i>Bạn</span>
+              <span><i class="lg-dot lg-wp"></i>Truyền Tống</span>
+              <span><i class="lg-dot lg-chest"></i>Rương</span>
+              <span><i class="lg-dot lg-boss"></i>Boss</span>
+            </div>
+          </div>
+          <div class="worldmap-sidebar">
+            <div class="wm-side-title">Trận Pháp Truyền Tống</div>
+            <div id="worldmap-waypoints" class="worldmap-waypoints"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY / DEFEAT RESULT SCREEN -->
+    <div id="screen-result" class="overlay-screen modal-backdrop hidden">
+      <div class="result-panel">
+        <div id="result-tag" class="result-tag">KIẾP NẠN VIÊN MÃN</div>
+        <h2 id="result-title" class="result-title">TRẢM MA ĐẮC ĐẠO — CHIẾN THẮNG!</h2>
+        <p id="result-desc" class="result-desc">Hộ Pháp Ma Tướng đã tan biến dưới Thanh Vân Kiếm.</p>
+
+        <div class="stats-grid">
+          <div class="stat-cell"><span>Thời Gian</span><strong id="stat-time">00:00</strong></div>
+          <div class="stat-cell"><span>Yêu Ma Đã Diệt</span><strong id="stat-kills">0</strong></div>
+          <div class="stat-cell"><span>Tổng Tu Vi</span><strong id="stat-tuvi">0</strong></div>
+          <div class="stat-cell"><span>Cảnh Giới / Khám Phá</span><strong id="stat-realm">Luyện Khí</strong></div>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-keep-exploring" class="pixel-btn primary-btn hidden" type="button">Tiếp Tục Khám Phá</button>
+          <button id="btn-respawn" class="pixel-btn primary-btn hidden" type="button">Hồi Sinh Tại Trận Pháp</button>
+          <button id="btn-restart" class="pixel-btn" type="button">↻ Chơi Mới</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE PORTRAIT GUARD OVERLAY -->
+    <div id="portrait-overlay" class="portrait-overlay hidden">
+      <div class="portrait-card">
+        <div class="rotate-icon">📱 ↻</div>
+        <h2>Vui lòng xoay ngang điện thoại để chơi</h2>
+        <p>Thanh Vân Kiếm Đạo tối ưu cho màn hình ngang (Landscape) với góc nhìn thế giới mở rộng nhất và điều khiển 2 ngón tay.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
