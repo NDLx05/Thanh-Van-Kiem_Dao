@@ -85,7 +85,19 @@
     this.exhaustTimer = 0;
     this.animTimer = 0;
     this.afterimageTimer = 0;
+    this._stepVfxTimer = 0;
     this.dead = false;
+  };
+
+  Player.prototype.computeDominantBranch = function () {
+    var cc = this.upgrades.cancot || 0;
+    var lm = this.upgrades.linhmach || 0;
+    var ky = this.upgrades.kiemy || 0;
+    var best = Math.max(cc, lm, ky);
+    if (best < 2) return 'none';
+    if (ky === best) return 'kiemy';
+    if (lm === best) return 'linhmach';
+    return 'cancot';
   };
 
   Player.prototype.recomputeStats = function (emitBreakthrough, game) {
@@ -99,6 +111,7 @@
       }
     }
     this.realmIdx = newRealm;
+    this.dominantBranch = this.computeDominantBranch();
     var rInfo = TK.CFG.REALMS[newRealm];
     var cc = TK.CFG.UPGRADES.cancot;
     var lm = TK.CFG.UPGRADES.linhmach;
@@ -111,7 +124,7 @@
     this.baseDamage = TK.CFG.BASE_DMG + this.upgrades.kiemy * ky.dmgPerLv + rInfo.dmgBonus;
     this.waveRangeMult = 1 + this.upgrades.kiemy * ky.waveRangePctPerLv;
 
-    if (TK.Sprites) TK.Sprites.ensurePlayerRealm(this.realmIdx);
+    if (TK.Sprites) TK.Sprites.ensurePlayerRealm(this.realmIdx, this.dominantBranch);
 
     if (emitBreakthrough && newRealm > prevRealm && game) {
       this.hp = this.maxHp;
@@ -332,7 +345,9 @@
         this.y - this.flyZ - 16 + Math.sin(this.attackAngle) * 14,
         this.attackAngle,
         this.comboStep,
-        this.isTransformed()
+        this.isTransformed(),
+        this.realmIdx,
+        this.dominantBranch
       );
 
       // 3rd combo hit OR every slash during Hóa Dạng shoots directional Kiếm Khí!
@@ -399,12 +414,13 @@
     if (this.flashTimer > 0) this.flashTimer = Math.max(0, this.flashTimer - dt);
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
     if (this.afterimageTimer > 0) this.afterimageTimer = Math.max(0, this.afterimageTimer - dt);
+    if (this._stepVfxTimer > 0) this._stepVfxTimer = Math.max(0, this._stepVfxTimer - dt);
 
     // Transformation -> Exhaustion lifecycle
     if (this.transformTimer > 0) {
       this.transformTimer -= dt;
       if (this.afterimageTimer <= 0 && TK.Sprites) {
-        var refT = TK.Sprites.getFrameRef('player', 'player', this.facing, this.isFlying ? 'fly' : 'run', Math.floor(this.animTimer * 10), { realm: this.realmIdx, transformed: true });
+        var refT = TK.Sprites.getFrameRef('player', 'player', this.facing, this.isFlying ? 'fly' : 'run', Math.floor(this.animTimer * 10), { realm: this.realmIdx, branch: this.dominantBranch, transformed: true });
         game.vfx.addAfterimage(refT, this.x, this.y, this.flyZ, '#ffdf66', 0.42);
         this.afterimageTimer = 0.055;
       }
@@ -430,8 +446,8 @@
       this.dashTimer -= dt;
       world.resolveMove(this, this.dashVx * dt, this.dashVy * dt, this.isFlying || true, false);
       if (this.afterimageTimer <= 0 && TK.Sprites) {
-        var refD = TK.Sprites.getFrameRef('player', 'player', this.facing, 'dash', 0, { realm: this.realmIdx, transformed: this.isTransformed() });
-        game.vfx.addAfterimage(refD, this.x, this.y, this.flyZ, '#6cf0ff', 0.58);
+        var refD = TK.Sprites.getFrameRef('player', 'player', this.facing, 'dash', 0, { realm: this.realmIdx, branch: this.dominantBranch, transformed: this.isTransformed() });
+        game.vfx.addAfterimage(refD, this.x, this.y, this.flyZ, this.getRealmInfo().color, 0.58);
         this.afterimageTimer = 0.032;
       }
       if (this.dashTimer <= 0 && !this.isFlying && !world.isPointSafeSolid(this.x, this.y, 8)) {
@@ -452,6 +468,10 @@
         var spd = (this.isFlying ? TK.CFG.FLY_SPEED : TK.CFG.MOVE_SPEED) * speedMult;
         if (this.attackTimer > 0.04) spd *= 0.45;
         world.resolveMove(this, nx * spd * dt, ny * spd * dt, this.isFlying, false);
+        if (this.realmIdx >= 4 && !this.isFlying && this._stepVfxTimer <= 0 && game && game.vfx) {
+          game.vfx.emitSparks(this.x, this.y, this.isTransformed() ? '#ffe066' : '#fff4b8', 1, 24);
+          this._stepVfxTimer = 0.14;
+        }
         if (this.attackTimer <= 0.04) {
           this.aimAngle = Math.atan2(ny, nx);
           this.facing = dirFromAngle(this.aimAngle);
@@ -570,6 +590,8 @@
       ref: this,
       anim: anim,
       frame: frame,
+      realm: this.realmIdx,
+      branch: this.dominantBranch,
       tint: tint,
       alpha: alpha,
       sortY: this.y

@@ -509,6 +509,9 @@
     }
 
     if (this.input.portraitBlocked || this.mode !== 'playing') {
+      if (this.mode === 'potential' && !this.input.portraitBlocked && this.ui.tickPotentialPreview) {
+        this.ui.tickPotentialPreview(dt, this.player);
+      }
       return;
     }
 
@@ -746,30 +749,24 @@
     if (t === 'prop') {
       this.sprites.drawProp(ctx, entry.propId, entry.x - camX, entry.y - camY, entry.frame, 1);
     } else if (t === 'player') {
-      if (ref.realmIdx >= 1 || ref.isTransformed()) {
-        var orbCount = ref.isTransformed() ? 4 : ref.realmIdx;
-        var rCol = ref.isTransformed() ? '#ffe066' : ref.getRealmInfo().color;
-        for (var i = 0; i < orbCount; i++) {
-          var a = ref.animTimer * 3.2 + (i * Math.PI * 2) / orbCount;
-          var ox = ref.x - camX + Math.cos(a) * 14;
-          var oy = ref.y - ref.flyZ - 14 - camY + Math.sin(a) * 6;
-          ctx.fillStyle = rCol;
-          ctx.fillRect(Math.round(ox) - 1, Math.round(oy) - 1, 2, 2);
-        }
-      }
-      this.sprites.drawPlayer(ctx, ref.x - camX, ref.y - camY, {
+      var pOpts = {
         dir: ref.facing,
         anim: entry.anim,
         frame: entry.frame,
         realm: ref.realmIdx,
+        branch: ref.dominantBranch,
         transformed: ref.isTransformed(),
+        exhausted: ref.isExhausted(),
         tint: entry.tint,
         alpha: entry.alpha,
         flyLiftY: ref.flyZ,
         time: ref.animTimer
-      });
+      };
+      this.sprites.drawPlayerAuraBack(ctx, ref.x - camX, ref.y - camY, pOpts);
+      this.sprites.drawPlayer(ctx, ref.x - camX, ref.y - camY, pOpts);
+      this.sprites.drawPlayerAuraFront(ctx, ref.x - camX, ref.y - camY, pOpts);
       if (ref.isExhausted()) {
-        this.sprites.drawIcon(ctx, 'exhaust', ref.x - camX, ref.y - ref.flyZ - 44 - camY + Math.round(Math.sin(ref.animTimer * 9) * 2), 0, 1);
+        this.sprites.drawIcon(ctx, 'exhaust', ref.x - camX, ref.y - ref.flyZ - 52 - camY + Math.round(Math.sin(ref.animTimer * 9) * 2), 0, 1);
       }
     } else if (t === 'enemy') {
       this.sprites.drawEnemy(ctx, ref.typeId, ref.x - camX, ref.y - camY, {
@@ -862,6 +859,7 @@
         kills: this.player.kills,
         realmIdx: this.player.realmIdx,
         realmName: this.player.getRealmInfo().name,
+        dominantBranch: this.player.dominantBranch,
         upgrades: {
           cancot: this.player.upgrades.cancot,
           linhmach: this.player.upgrades.linhmach,

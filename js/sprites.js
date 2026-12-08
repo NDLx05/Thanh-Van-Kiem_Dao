@@ -19,6 +19,12 @@
     this.prio = new Uint8Array(w * h);
   }
 
+  PixelBuf.prototype.clear = function () {
+    this.mat.fill(0);
+    this.tone.fill(0);
+    this.prio.fill(0);
+  };
+
   PixelBuf.prototype.set = function (x, y, matId, tone, prio) {
     var xi = x | 0;
     var yi = y | 0;
@@ -172,229 +178,444 @@
 
   // --- MODERN HUE-SHIFTED PALETTE RAMPS ---
   // Material IDs for Player:
-  // 1=Hair, 2=Skin, 3=Eye, 4=InnerTunic(white/cream), 5=OuterRobe, 6=Trim/Belt, 7=Boots, 8=SwordBlade, 9=Ribbon/Aura, 10=Crown/Mantle(Realm)
+  // 1=Hair, 2=Skin, 3=Eye, 4=InnerTunic(ivory), 5=OuterRobe, 6=Trim/Belt, 7=Boots,
+  // 8=SwordBlade, 9=Ribbon/SpiritAura, 10=Crown/Mantle(Realm), 11=MetallicArmor(Cân Cốt), 12=OuterCape
   var RAMPS_PLAYER_BASE = {
-    1:  ['#13172b', '#1e2644', '#31426b', '#4d6596'], // Indigo-slate hair
-    2:  ['#613a3d', '#ba826c', '#e6b293', '#fae0c8'], // Warm shaded skin
-    3:  ['#0f1526', '#1b2b4a', '#5ef2ff', '#ffffff'], // Sharp luminous eyes
-    4:  ['#4e5d7a', '#9ab0cf', '#dcebff', '#ffffff'], // Crisp inner silk tunic
-    5:  ['#102642', '#1b476e', '#2f729e', '#5cb0d9'], // Azure Taoist robe
-    6:  ['#593216', '#9e6224', '#de9c35', '#ffe173'], // Gold sash & guard
-    7:  ['#101524', '#1d273d', '#334466', '#4c618a'], // Boots
-    8:  ['#184a69', '#2ea2cc', '#7cf2ff', '#ffffff'], // Thanh Vân Spirit Sword
-    9:  ['#145070', '#239cc7', '#5ceeff', '#d4fcff'], // Silk ribbon / spirit qi
-    10: ['#1a405e', '#2d759c', '#5ceeff', '#e0fcff']  // Realm ornament
+    1:  ['#111529', '#1d2647', '#304373', '#526ca6'], // Deep indigo-midnight hair
+    2:  ['#6e4144', '#bf856e', '#ebc0a2', '#ffe8d4'], // Smooth warm skin
+    3:  ['#0f182e', '#204275', '#61f4ff', '#ffffff'], // Sharp luminous spirit eyes
+    4:  ['#566785', '#a6bad9', '#e3f0ff', '#ffffff'], // Ivory/white silk inner robe
+    5:  ['#0f2847', '#1a4a75', '#2f78ad', '#5ec0eb'], // Azure Thanh Vân Daoist robe
+    6:  ['#5c3515', '#a66824', '#e3a236', '#ffe880'], // Antique gold sash & guard
+    7:  ['#111726', '#212d47', '#374b70', '#5872a1'], // Cloud-tread boots
+    8:  ['#154c6e', '#2ca6d4', '#85f5ff', '#ffffff'], // Spirit sword blade
+    9:  ['#145070', '#239cc7', '#5ceeff', '#d4fcff'], // Silk Tiên Đới & Qi
+    10: ['#1a405e', '#2d759c', '#5ceeff', '#e0fcff'], // Realm ornament
+    11: ['#29344a', '#596b8c', '#9db3d9', '#eef5ff'], // Cân Cốt silver-jade armor
+    12: ['#0b1c36', '#15365e', '#24598c', '#4589c4']  // Flowing Kim Vân Phi Phong cape
   };
 
   var RAMPS_PLAYER_TRANS = {
-    1:  ['#6b2833', '#b84b44', '#ffe29c', '#ffffff'], // Radiant silver-gold hair
-    2:  ['#753f3d', '#cf8d74', '#f7c3a3', '#fff0de'],
-    3:  ['#5e1620', '#b8283e', '#ffe46b', '#ffffff'],
-    4:  ['#75483b', '#c48f6e', '#ffeed6', '#ffffff'],
-    5:  ['#661e26', '#a83634', '#e89e25', '#ffec80'], // Imperial gold-crimson robe
-    6:  ['#4d0c1c', '#991b34', '#ff3b5c', '#ffd473'], // Scarlet-gold belt
-    7:  ['#2e0d15', '#521a28', '#852e40', '#b54c5e'],
-    8:  ['#751c22', '#db462c', '#ffc947', '#ffffff'], // Blazing golden-crimson blade
-    9:  ['#590d22', '#b82542', '#ff4769', '#ffe89c'], // Crimson-gold ribbon
-    10: ['#703614', '#c97822', '#ffd954', '#fffbe0']  // Celestial crown/mantle
+    1:  ['#80604c', '#cfa97e', '#fff0bf', '#ffffff'], // Radiant platinum-white hair (Kiếm Thánh)
+    2:  ['#754240', '#cf8d74', '#fad0b1', '#fff3e3'],
+    3:  ['#61121c', '#cc2941', '#ffe86b', '#ffffff'], // Blazing golden eyes
+    4:  ['#7d5b49', '#cfc0ab', '#fff6e0', '#ffffff'], // Platinum-silk battle tunic
+    5:  ['#691823', '#b32d3b', '#f0a630', '#fff099'], // Imperial crimson-gold robe
+    6:  ['#570c1e', '#a81e3b', '#ff4769', '#ffe073'], // Scarlet-gold sash & guard
+    7:  ['#330e17', '#5e1b2c', '#943045', '#cc566c'],
+    8:  ['#781b21', '#e0482b', '#ffd04d', '#ffffff'], // Thái Hư Kim Kiếm blade
+    9:  ['#610c23', '#c42748', '#ff4d70', '#ffea99'], // Blazing crimson-gold silk
+    10: ['#753912', '#d48020', '#ffe05c', '#fffce3'], // Celestial sun crown
+    11: ['#5c2810', '#ab651d', '#f5c24c', '#fffbe0'], // Divine golden armor trim
+    12: ['#4d0919', '#941530', '#e03152', '#ff7d91']  // Crimson imperial cloak
   };
 
   var REALM_ACCENTS = [
-    { ramp9: ['#145070', '#239cc7', '#5ceeff', '#d4fcff'], ramp10: ['#1a405e', '#2d759c', '#5ceeff', '#e0fcff'], rim: [92, 238, 255] },
-    { ramp9: ['#145c4c', '#23ad85', '#4effb8', '#d4ffed'], ramp10: ['#195742', '#2ca375', '#4effb8', '#e0fff3'], rim: [78, 255, 184] },
-    { ramp9: ['#6e4613', '#bd8322', '#ffd954', '#fff5bf'], ramp10: ['#664310', '#c78c24', '#ffd954', '#fffbe0'], rim: [255, 217, 84] },
-    { ramp9: ['#451c6e', '#823bc4', '#c782ff', '#f3dbff'], ramp10: ['#411969', '#7d3bbf', '#c782ff', '#f7e6ff'], rim: [199, 130, 255] },
-    { ramp9: ['#704c18', '#cfa038', '#fff4b8', '#ffffff'], ramp10: ['#664518', '#d4a644', '#fff4b8', '#ffffff'], rim: [255, 244, 184] }
+    { // 0: Luyện Khí (Azure)
+      ramp9:  ['#145070', '#239cc7', '#5ceeff', '#d4fcff'],
+      ramp10: ['#1a405e', '#2d759c', '#5ceeff', '#e0fcff'],
+      ramp5:  null,
+      ramp12: null,
+      rim: [92, 238, 255]
+    },
+    { // 1: Trúc Cơ (Azure + Jade)
+      ramp9:  ['#125c49', '#21ad82', '#4effb8', '#d9fff0'],
+      ramp10: ['#175740', '#29a373', '#4effb8', '#e3fff4'],
+      ramp5:  ['#102c47', '#1b527a', '#3083b0', '#63c7eb'],
+      ramp12: ['#0d243b', '#174061', '#27688f', '#4ca1c9'],
+      rim: [78, 255, 184]
+    },
+    { // 2: Kim Đan (Azure + Imperial Gold)
+      ramp9:  ['#6e4613', '#bd8322', '#ffd954', '#fff5bf'],
+      ramp10: ['#664310', '#c78c24', '#ffd954', '#fffbe0'],
+      ramp5:  ['#112f52', '#1d5687', '#3588bd', '#6fd0f5'],
+      ramp12: ['#162447', '#263f73', '#3b64a6', '#739ce0'],
+      rim: [255, 217, 84]
+    },
+    { // 3: Nguyên Anh (Violet + Gold Silk)
+      ramp9:  ['#451c6e', '#823bc4', '#c782ff', '#f3dbff'],
+      ramp10: ['#411969', '#7d3bbf', '#c782ff', '#f7e6ff'],
+      ramp5:  ['#1d2c59', '#314b8f', '#4f73bf', '#8cb0f2'],
+      ramp12: ['#22184a', '#3e297a', '#6343ab', '#9d79e0'],
+      rim: [199, 130, 255]
+    },
+    { // 4: Hóa Thần (White-Gold Celestial Sovereign)
+      ramp9:  ['#4a7599', '#8cd9f5', '#fff4b8', '#ffffff'],
+      ramp10: ['#6e4d16', '#cf9c2f', '#ffef9e', '#ffffff'],
+      ramp5:  ['#334d73', '#6185b3', '#b8d7f5', '#ffffff'],
+      ramp12: ['#1d3257', '#31548a', '#5282bd', '#9ed0ff'],
+      rim: [255, 244, 184]
+    }
   ];
 
-  // --- SLEEK ~1:3 PLAYER BUILDER (32x40, anchor=(16,37)) ---
-  function drawPlayerFrame(buf, dir, anim, frame, realmIdx, isTrans) {
+  // --- MASTER-CRAFTED THANH VÂN KIẾM TIÊN BUILDER (48x56, footAnchor=(24,51)) ---
+  function drawPlayerFrame(buf, dir, anim, frame, realmIdx, isTrans, branch) {
     var bob = 0;
+    var leanX = 0;
     var legL = 0, legR = 0;
     var sway = (frame % 2 === 0) ? 0 : -1;
     var blink = (anim === 'idle' && frame === 2);
+    var br = branch || 'none';
 
     if (anim === 'idle') {
       bob = (frame === 1 || frame === 2) ? 1 : 0;
+      sway = frame < 2 ? 0 : -1;
     } else if (anim === 'run') {
       var strides = [[-2, 2], [-1, 1], [1, -1], [2, -2], [1, -1], [-1, 1]];
       var st = strides[frame % 6];
       legL = st[0];
       legR = st[1];
       bob = (frame === 1 || frame === 4) ? -1 : 0;
-      sway = -2 + (frame % 2);
+      sway = -3 + (frame % 3);
+      if (dir === 'right') leanX = 1;
+      else if (dir === 'left') leanX = -1;
     } else if (anim === 'fly') {
       bob = (frame === 1 || frame === 2) ? -1 : 0;
-      sway = -2;
+      sway = -2 - (frame % 2);
     } else if (anim === 'dash') {
-      bob = 1;
-      sway = -3;
+      bob = 2;
+      sway = -5;
+      if (dir === 'right') leanX = 2;
+      else if (dir === 'left') leanX = -2;
     } else if (anim === 'hurt') {
       bob = 1;
+      sway = 2;
+      if (dir === 'right') leanX = -2;
+      else if (dir === 'left') leanX = 2;
     } else if (anim === 'death') {
-      // Collapsed cultivator silhouette on ground
-      var cy = 29 + frame;
-      buf.ellipse(16, cy + 2, 10, 4, 5, 2, 2);
-      buf.ellipse(10, cy + 1, 4, 3, 2, 2, 3);
-      buf.ellipse(9, cy, 4, 2, 1, 2, 4);
-      buf.line(18, cy + 3, 26, cy + 4, 8, 2, 1, 1);
+      // Collapsed Daoist silhouette with fallen sword
+      var cy = 40 + frame;
+      buf.ellipse(24, cy + 3, 13, 5, realmIdx >= 4 ? 4 : 5, 2, 2);
+      if (realmIdx >= 2 || isTrans) buf.ellipse(26, cy + 4, 10, 4, 12, 1, 1);
+      buf.ellipse(15, cy + 2, 5, 4, 2, 2, 3);
+      buf.ellipse(13, cy + 1, 5, 3, 1, 2, 4);
+      buf.rect(11, cy, 4, 1, 10, 3, 5);
+      buf.line(25, cy + 5, 38, cy + 6, 8, 2, 4, 1);
+      buf.rect(24, cy + 4, 2, 3, 6, 3, 5);
       return;
     }
 
-    var cx = 16;
-    var hy = 6 + bob; // head top (~y=6..15 -> 9px, total height ~30px => ~1:3.2!)
+    var cx = 24 + leanX;
+    var hy = (anim === 'fly' ? 11 : 14) + bob;
+    var isAtk = anim.indexOf('attack') === 0;
+    var isSwordLong = (br === 'kiemy' || isTrans || realmIdx >= 3);
+    var robeMat = (realmIdx >= 4 && !isTrans) ? 4 : 5;
 
-    // --- 1. FLYING SPIRIT SWORD (under feet when anim === 'fly') ---
+    // --- 1. ANCIENT XIANXIA FLYING SWORD UNDER FEET (anim === 'fly') ---
     if (anim === 'fly') {
       var glowT = (frame % 2 === 0) ? 3 : 2;
+      var flySpan = realmIdx >= 3 || isTrans ? 17 : (realmIdx >= 1 ? 15 : 13);
       if (dir === 'left' || dir === 'right') {
         var fDir = dir === 'right' ? 1 : -1;
-        buf.line(cx - fDir * 12, 35, cx + fDir * 12, 35, 8, glowT, 6, 2);
-        buf.set(cx + fDir * 13, 35, 8, 3, 6);
-        buf.rect(cx - fDir * 11, 34, 2, 3, 6, 3, 6);
+        buf.line(cx - fDir * flySpan, 49, cx + fDir * flySpan, 49, 8, glowT, 6, 2);
+        buf.line(cx - fDir * (flySpan - 2), 49, cx + fDir * (flySpan - 1), 49, 8, 3, 6, 1);
+        buf.set(cx + fDir * (flySpan + 1), 49, 8, 3, 6);
+        buf.set(cx + fDir * (flySpan + 2), 49, 8, 3, 6);
+        // Ornate wing crossguard & pommel jewel
+        buf.rect(cx - fDir * (flySpan - 2), 47, 2, 5, 6, 3, 6);
+        buf.set(cx - fDir * (flySpan + 1), 49, 9, 3, 6);
+        if (realmIdx >= 2 || isTrans) {
+          buf.rect(cx - fDir * (flySpan - 4), 46, 3, 7, 10, 3, 5);
+        }
       } else {
-        buf.line(cx - 12, 35, cx + 12, 35, 8, glowT, 6, 2);
-        buf.rect(cx - 10, 34, 2, 3, 6, 3, 6);
-        buf.set(cx + 12, 35, 8, 3, 6);
+        // Foreshortened wide blade pointing symmetrically
+        buf.line(cx - flySpan, 49, cx + flySpan, 49, 8, glowT, 6, 2);
+        buf.line(cx - (flySpan - 2), 49, cx + (flySpan - 2), 49, 8, 3, 6, 1);
+        buf.rect(cx - (flySpan - 1), 47, 2, 5, 6, 3, 6);
+        buf.set(cx - flySpan - 1, 49, 9, 3, 6);
+        buf.set(cx + flySpan + 1, 49, 8, 3, 6);
+        if (realmIdx >= 2 || isTrans) {
+          buf.rect(cx - 2, 48, 5, 3, 10, 3, 6);
+        }
       }
     }
 
-    // --- 2. FLOWING RIBBON / CAPE (secondary motion) ---
+    // --- 2. FLOWING LONG HAIR, CAPE & CELESTIAL TIES (BEHIND BODY) ---
+    var hairLen = realmIdx >= 3 || isTrans ? 20 : (realmIdx >= 1 ? 15 : 11);
+    var capeLen = realmIdx >= 4 || isTrans ? 24 : 20;
+    var ribbonPrio = (dir === 'up') ? 6 : 1;
+
     if (dir === 'down' || dir === 'up') {
-      var rPrio = (dir === 'up') ? 6 : 1;
-      buf.line(cx - 2, hy + 4, cx - 5 + sway, hy + 12, 9, 2, rPrio, 2);
-      buf.line(cx - 5 + sway, hy + 12, cx - 6 + sway, hy + 19, 9, 3, rPrio, 1);
+      // Kim Vân Phi Phong shoulder cape (Kim Đan 2+ / Hóa Dạng)
       if (realmIdx >= 2 || isTrans) {
-        // Long shoulder mantle / cape for Kim Đan+ & Hóa Dạng
-        buf.line(cx + 2, hy + 4, cx + 5 - sway, hy + 14, 10, 2, rPrio, 2);
+        var cw = (realmIdx >= 4 || isTrans) ? 8 : 7;
+        for (var cyi = 0; cyi < capeLen; cyi += 3) {
+          var spread = Math.floor(cyi * 0.16);
+          var cShift = Math.round((sway * cyi) / capeLen);
+          buf.rect(cx - cw - spread + cShift, hy + 11 + cyi, (cw + spread) * 2 + 1, 4, 12, cyi > 12 ? 1 : 2, ribbonPrio);
+        }
+        buf.rect(cx - cw - 3 + sway, hy + 11 + capeLen - 2, (cw + 3) * 2 + 1, 2, 10, 2, ribbonPrio);
+      }
+
+      // Flowing rear hair (Bán phát long hair at Nguyên Anh+, long tail below)
+      if (realmIdx >= 3 || isTrans) {
+        buf.rect(cx - 5, hy + 7, 11, 13, 1, 1, ribbonPrio);
+        buf.rect(cx - 4 + sway, hy + 16, 9, 8, 1, 2, ribbonPrio);
+        if (realmIdx >= 4 || isTrans) {
+          buf.rect(cx - 4 + sway, hy + 22, 9, 3, 1, 3, ribbonPrio); // Luminous hair tips
+        }
+      } else {
+        buf.rect(cx - 2, hy + 6, 5, 5, 1, 1, ribbonPrio);
+        buf.line(cx, hy + 8, cx + sway * 2, hy + 8 + hairLen, 1, 2, ribbonPrio, 2);
+      }
+
+      // Headband Mạt Ngạch tails (Trúc Cơ 1+) & Celestial Tiên Đới Silk Scarf (Nguyên Anh 3+ / Trans)
+      if (realmIdx >= 1 || isTrans) {
+        buf.line(cx - 4, hy + 4, cx - 7 + sway, hy + 12, 9, 2, ribbonPrio, 1);
+        buf.line(cx + 4, hy + 4, cx + 7 - sway, hy + 12, 9, 2, ribbonPrio, 1);
+      }
+      if (realmIdx >= 3 || isTrans || br === 'linhmach') {
+        var sArc = br === 'linhmach' ? 14 : 11;
+        buf.line(cx - 6, hy + 11, cx - sArc + sway, hy + 20, 9, 2, 1, 2);
+        buf.line(cx - sArc + sway, hy + 20, cx - sArc + 2 + sway, hy + 30, 9, 3, 1, 1);
+        buf.line(cx + 6, hy + 11, cx + sArc - sway, hy + 20, 9, 2, 1, 2);
+        buf.line(cx + sArc - sway, hy + 20, cx + sArc - 2 - sway, hy + 30, 9, 3, 1, 1);
       }
     } else {
       var backSign = dir === 'right' ? -1 : 1;
-      buf.line(cx + backSign * 2, hy + 4, cx + backSign * (7 - sway), hy + 11, 9, 2, 1, 2);
-      buf.line(cx + backSign * (7 - sway), hy + 11, cx + backSign * (9 - sway), hy + 17, 9, 3, 1, 1);
+      // Billowing cape behind silhouette
+      if (realmIdx >= 2 || isTrans) {
+        buf.line(cx + backSign * 2, hy + 11, cx + backSign * (9 - sway), hy + 26, 12, 2, 1, 4);
+        buf.line(cx + backSign * (5 - sway), hy + 20, cx + backSign * (11 - sway), hy + 34, 12, 1, 1, 4);
+        buf.line(cx + backSign * (9 - sway), hy + 32, cx + backSign * (12 - sway), hy + 36, 10, 3, 1, 2);
+      }
+      // Flowing ponytail / long hair streaming behind
+      buf.line(cx + backSign * 3, hy + 6, cx + backSign * (8 - sway), hy + 14, 1, 2, 2, 3);
+      buf.line(cx + backSign * (8 - sway), hy + 14, cx + backSign * (11 - sway), hy + 14 + Math.floor(hairLen * 0.55), 1, realmIdx >= 4 || isTrans ? 3 : 2, 2, 2);
+      if (realmIdx >= 1 || isTrans) {
+        buf.line(cx + backSign * 3, hy + 4, cx + backSign * (10 - sway), hy + 9, 9, 3, 2, 1);
+      }
+      if (realmIdx >= 3 || isTrans || br === 'linhmach') {
+        buf.line(cx + backSign * 3, hy + 12, cx + backSign * (12 - sway), hy + 22, 9, 2, 1, 2);
+        buf.line(cx + backSign * (12 - sway), hy + 22, cx + backSign * (14 - sway), hy + 30, 9, 3, 1, 1);
+      }
     }
 
-    // --- 3. HEAD, TOPKNOT & REALM CROWN ---
-    // Topknot + realm ornament
-    buf.rect(cx - 1, hy - 2, 3, 3, 1, 2, 4);
-    if (realmIdx >= 1 || isTrans) {
-      buf.rect(cx - 2, hy - 3, 5, 1, 10, 3, 5); // Jade/Gold crown pin
+    // --- 3. HEAD, TAPERED FACE, EXPRESSIVE EYES & REALM CROWN ---
+    // Topknot hair & wind-blown Kiếm Thánh flame hair
+    if (isTrans) {
+      // Dramatic upswept luminous platinum hair locks
+      buf.rect(cx - 2, hy - 5, 5, 6, 1, 3, 4);
+      buf.line(cx - 3, hy - 2, cx - 5, hy - 7, 1, 3, 4, 2);
+      buf.line(cx + 3, hy - 2, cx + 5, hy - 7, 1, 3, 4, 2);
+      buf.rect(cx - 3, hy - 4, 7, 2, 10, 3, 5); // Celestial war crown
+      buf.set(cx, hy - 5, 10, 3, 6);
     } else {
-      buf.set(cx, hy - 2, 9, 3, 5);
+      buf.rect(cx - 2, hy - 3, 5, 4, 1, 2, 4);
+      if (realmIdx === 0) {
+        buf.rect(cx - 2, hy - 1, 5, 1, 9, 3, 5); // Cloth hair tie
+      } else if (realmIdx === 1) {
+        buf.rect(cx - 4, hy - 2, 9, 1, 10, 3, 5); // Jade hairpin
+      } else if (realmIdx === 2) {
+        buf.rect(cx - 3, hy - 3, 7, 3, 10, 3, 5); // Gold Phát Quan crown
+        buf.set(cx, hy - 4, 10, 3, 6);
+      } else if (realmIdx === 3) {
+        buf.rect(cx - 3, hy - 3, 7, 3, 10, 2, 5); // 3-prong Tử Kim Tiên Quan
+        buf.line(cx - 3, hy - 3, cx - 4, hy - 6, 10, 3, 5, 1);
+        buf.line(cx, hy - 3, cx, hy - 7, 10, 3, 6, 1);
+        buf.line(cx + 3, hy - 3, cx + 4, hy - 6, 10, 3, 5, 1);
+      } else {
+        // Hóa Thần: Tiên Quan Nhật Nguyệt
+        buf.rect(cx - 4, hy - 3, 9, 3, 10, 3, 5);
+        buf.line(cx - 4, hy - 3, cx - 5, hy - 6, 10, 3, 5, 1);
+        buf.line(cx + 4, hy - 3, cx + 5, hy - 6, 10, 3, 5, 1);
+        buf.rect(cx - 1, hy - 7, 3, 3, 9, 3, 6); // Radiant sun-moon gem
+      }
     }
-    // Hair dome
-    buf.ellipse(cx, hy + 2, 4.2, 3.2, 1, 2, 3);
-    buf.set(cx - 2, hy + 1, 1, 3, 4); // hair highlight
-    // Headband
-    buf.rect(cx - 3, hy + 3, 7, 1, 9, 2, 4);
+
+    // Hair Dome & Headband
+    buf.ellipse(cx, hy + 2.5, 5.2, 3.6, 1, 2, 3);
+    buf.rect(cx - 3, hy + 1, 4, 1, 1, 3, 4); // Smooth top hair highlight
+    buf.rect(cx - 4, hy + 4, 9, 1, realmIdx >= 1 || isTrans ? 9 : 6, 2, 4);
 
     if (dir === 'down') {
-      buf.rect(cx - 3, hy + 4, 7, 5, 2, 2, 3);
-      buf.rect(cx - 2, hy + 4, 5, 4, 2, 3, 3);
+      // Rounded cheeks + tapered chin
+      buf.rect(cx - 4, hy + 5, 9, 4, 2, 2, 3);
+      buf.rect(cx - 3, hy + 5, 7, 5, 2, 3, 3);
+      buf.rect(cx - 2, hy + 9, 5, 2, 2, 2, 3);
+      // Cheek side-locks (tóc mai) & bangs
+      buf.rect(cx - 5, hy + 4, 2, 7, 1, 2, 4);
+      buf.rect(cx + 4, hy + 4, 2, 7, 1, 2, 4);
+      buf.set(cx - 2, hy + 5, 1, 2, 4);
+      buf.set(cx + 2, hy + 5, 1, 2, 4);
+      // Expressive 2px luminous eyes
       if (!blink) {
-        buf.set(cx - 2, hy + 6, 3, 2, 4);
-        buf.set(cx + 2, hy + 6, 3, 2, 4);
+        buf.set(cx - 3, hy + 7, 3, 2, 4);
+        buf.set(cx - 2, hy + 7, 3, 3, 5);
+        buf.set(cx + 2, hy + 7, 3, 3, 5);
+        buf.set(cx + 3, hy + 7, 3, 2, 4);
       } else {
-        buf.set(cx - 2, hy + 6, 1, 1, 4);
-        buf.set(cx + 2, hy + 6, 1, 1, 4);
+        buf.rect(cx - 3, hy + 7, 2, 1, 1, 1, 4);
+        buf.rect(cx + 2, hy + 7, 2, 1, 1, 1, 4);
       }
     } else if (dir === 'up') {
-      buf.rect(cx - 3, hy + 4, 7, 5, 1, 1, 4);
-      buf.rect(cx - 2, hy + 5, 5, 3, 1, 2, 4);
+      buf.rect(cx - 4, hy + 4, 9, 7, 1, 1, 4);
+      buf.rect(cx - 3, hy + 5, 7, 5, 1, 2, 4);
+      buf.rect(cx - 4, hy + 4, 9, 1, realmIdx >= 1 || isTrans ? 9 : 6, 2, 5);
     } else {
       var faceOff = dir === 'right' ? 1 : -1;
-      buf.rect(cx - 3 + faceOff, hy + 4, 5, 5, 2, 2, 3);
-      buf.rect(cx - 2 + faceOff, hy + 4, 4, 4, 2, 3, 3);
-      // Hair back side
-      buf.rect(cx - faceOff * 3 - 1, hy + 3, 3, 6, 1, 2, 4);
+      buf.rect(cx - 3 + faceOff, hy + 5, 6, 5, 2, 2, 3);
+      buf.rect(cx - 2 + faceOff, hy + 5, 5, 5, 2, 3, 3);
+      buf.rect(cx - 1 + faceOff, hy + 10, 4, 1, 2, 2, 3);
+      // Side hair framing jaw & back hair
+      buf.rect(cx - faceOff * 4 - 1, hy + 4, 4, 7, 1, 2, 4);
+      buf.rect(cx - faceOff * 1, hy + 5, 2, 6, 1, 2, 4);
       if (!blink) {
-        buf.set(cx + faceOff * 2, hy + 6, 3, 2, 4);
+        buf.set(cx + faceOff * 2, hy + 7, 3, 2, 4);
+        buf.set(cx + faceOff * 3, hy + 7, 3, 3, 5);
+      } else {
+        buf.rect(cx + faceOff * 2, hy + 7, 2, 1, 1, 1, 4);
       }
     }
 
-    // --- 4. TORSO, LAYERED ROBE & PAULDRONS ---
-    var ty = hy + 9;
-    buf.rect(cx - 4, ty, 9, 9, 5, 2, 3);
-    // Shading & lapel
+    // --- 4. TORSO, Y-SHAPED DAOIST COLLAR, BELT & BRANCH ARMOR ---
+    var ty = hy + 11;
+    buf.rect(cx - 5, ty, 11, 10, robeMat, 2, 3);
     if (dir === 'down') {
-      buf.rect(cx - 2, ty, 5, 7, 4, 3, 3); // white inner collar
-      buf.rect(cx - 4, ty, 2, 8, 5, 3, 3); // top-left highlight
-      buf.rect(cx + 3, ty + 1, 2, 7, 5, 1, 3); // bottom-right shadow
-      buf.rect(cx - 4, ty + 7, 9, 2, 6, 2, 4); // belt
-      buf.set(cx, ty + 7, 9, 3, 5); // belt jade clasp
+      buf.rect(cx - 5, ty, 3, 9, robeMat, 3, 3); // Left highlight fold
+      buf.rect(cx + 3, ty + 1, 3, 8, robeMat, 1, 3); // Right shadow fold
+      // Crossed Y-shaped collar & ivory inner silk tunic
+      buf.rect(cx - 2, ty, 5, 7, 4, 3, 4);
+      buf.line(cx - 2, ty, cx + 1, ty + 6, realmIdx >= 2 || isTrans ? 6 : 9, 3, 4, 1);
+      buf.line(cx + 2, ty, cx - 1, ty + 6, realmIdx >= 2 || isTrans ? 6 : 9, 2, 4, 1);
+      if (br === 'linhmach') buf.set(cx, ty + 4, 9, 3, 5);
+      // Waist belt + jade medallion + hanging tassel
+      buf.rect(cx - 5, ty + 7, 11, 2, 6, 2, 5);
+      buf.rect(cx - 1, ty + 7, 3, 2, 9, 3, 5);
+      buf.line(cx + 1, ty + 9, cx + 1 + sway, ty + 14, 9, 2, 5, 1);
     } else if (dir === 'up') {
-      buf.rect(cx - 4, ty, 9, 8, 5, 1, 3);
-      buf.rect(cx - 3, ty + 1, 6, 6, 5, 2, 3);
-      buf.rect(cx - 4, ty + 7, 9, 2, 6, 1, 4);
+      buf.rect(cx - 5, ty, 11, 9, robeMat, 1, 3);
+      buf.rect(cx - 4, ty + 1, 8, 7, robeMat, 2, 3);
+      buf.rect(cx - 5, ty + 7, 11, 2, 6, 1, 5);
+      buf.rect(cx - 1, ty + 7, 3, 2, 9, 2, 5);
     } else {
       var sideSign = dir === 'right' ? 1 : -1;
-      buf.rect(cx - 3, ty, 7, 8, 5, 2, 3);
-      buf.rect(cx + sideSign * 1, ty, 2, 6, 4, 3, 3);
-      buf.rect(cx - 3, ty + 7, 7, 2, 6, 2, 4);
+      buf.rect(cx - 4, ty, 9, 9, robeMat, 2, 3);
+      buf.rect(cx + sideSign * 1, ty, 3, 7, 4, 3, 4);
+      buf.line(cx + sideSign * 1, ty, cx + sideSign * 3, ty + 6, realmIdx >= 2 || isTrans ? 6 : 9, 3, 4, 1);
+      buf.rect(cx - 4, ty + 7, 9, 2, 6, 2, 5);
+      buf.rect(cx + sideSign * 2, ty + 7, 2, 2, 9, 3, 5);
     }
 
-    // Realm shoulder mantle (Trúc Cơ+)
-    if (realmIdx >= 1 || isTrans) {
-      buf.rect(cx - 5, ty, 3, 3, 10, 2, 4);
-      buf.rect(cx + 3, ty, 3, 3, 10, 2, 4);
+    // Shoulders: Realm silk/gold mantle (Trúc Cơ+) or Heavy Metallic Armor (Cân Cốt affinity)
+    if (br === 'cancot' && !isTrans) {
+      buf.rect(cx - 7, ty, 3, 4, 11, 3, 5);
+      buf.rect(cx + 5, ty, 3, 4, 11, 2, 5);
+      buf.set(cx - 7, ty, 11, 3, 5);
+    } else if (realmIdx >= 1 || isTrans) {
+      buf.rect(cx - 6, ty, 3, 3, 10, 3, 5);
+      buf.rect(cx + 4, ty, 3, 3, 10, 2, 5);
     }
 
-    // --- 5. ROBE HEM & BOOTS ---
-    var ly = ty + 9;
+    // --- 5. FLARED SPLIT ROBE HEM & BOOTS ---
+    var ly = ty + 10;
+    var hemShift = isAtk ? (dir === 'right' ? -1 : (dir === 'left' ? 1 : 0)) : 0;
     if (anim === 'fly') {
-      buf.rect(cx - 4, ly, 9, 5, 5, 2, 3);
-      buf.rect(cx - 5, ly + 5, 3, 4, 7, 2, 4);
-      buf.rect(cx + 3, ly + 5, 3, 4, 7, 2, 4);
+      buf.rect(cx - 5, ly, 11, 6, robeMat, 2, 3);
+      buf.rect(cx - 2, ly, 5, 6, 4, 2, 3);
+      if (realmIdx >= 1 || isTrans) buf.rect(cx - 5, ly + 5, 11, 1, 10, 3, 4);
+      buf.rect(cx - 6, ly + 6, 4, 5, 7, 2, 4);
+      buf.rect(cx + 3, ly + 6, 4, 5, 7, 2, 4);
+    } else if (anim === 'dash') {
+      var dBack = dir === 'right' ? -1 : 1;
+      buf.rect(cx - 5 + dBack * 2, ly, 11, 5, robeMat, 2, 3);
+      buf.line(cx + dBack * 3, ly + 2, cx + dBack * 11, ly + 6, robeMat, 1, 2, 3);
+      buf.rect(cx - 5, ly + 5, 4, 4, 7, 2, 4);
+      buf.rect(cx + 3, ly + 5, 4, 4, 7, 2, 4);
     } else {
-      buf.rect(cx - 4, ly, 9, 5, 5, 1, 2);
-      buf.rect(cx - 3, ly, 6, 5, 5, 2, 2);
-      // Left/Right stride legs
-      buf.rect(cx - 3 + Math.round(legL * 0.5), ly + 5, 3, 5 - Math.max(0, legL), 7, 2, 3);
-      buf.rect(cx + 1 + Math.round(legR * 0.5), ly + 5, 3, 5 - Math.max(0, legR), 7, 2, 3);
+      // Split A-line outer robe flaring out naturally
+      buf.rect(cx - 5 + hemShift, ly, 11, 4, robeMat, 2, 3);
+      buf.rect(cx - 6 + hemShift, ly + 4, 13, 5, robeMat, 1, 3);
+      buf.rect(cx - 5 + hemShift, ly + 4, 9, 4, robeMat, 2, 3);
+      if (dir === 'down') {
+        buf.rect(cx - 1 + hemShift, ly, 3, 9, 4, 2, 4); // Inner split silk tunic visible!
+      }
+      if (realmIdx >= 1 || isTrans) {
+        buf.rect(cx - 6 + hemShift, ly + 8, 13, 1, realmIdx >= 4 || isTrans ? 10 : 9, 3, 4);
+      }
+      // Stride boots
+      var footY = 46;
+      buf.rect(cx - 4 + Math.round(legL * 0.65), footY + Math.min(0, -legL), 4, 5, 7, 2, 4);
+      buf.rect(cx + 1 + Math.round(legR * 0.65), footY + Math.min(0, -legR), 4, 5, 7, 2, 4);
+      buf.set(cx - 3 + Math.round(legL * 0.65), footY + 4, 7, 1, 4);
+      buf.set(cx + 2 + Math.round(legR * 0.65), footY + 4, 7, 1, 4);
     }
 
-    // --- 6. ARMS & SPIRIT SWORD IN HAND ---
-    var isAtk = anim.indexOf('attack') === 0;
-    var swordTone = isTrans ? 3 : 2;
+    // --- 6. WIDE SLEEVES (QUẢNG TỤ) & DETAILED XIANXIA SWORD ---
+    function drawBlade(gx, gy, tx, tyEnd, toneTop, prio) {
+      buf.line(gx, gy, tx, tyEnd, 8, toneTop, prio, 2);
+      buf.line(gx, gy, tx, tyEnd, 8, 3, prio + 1, 1);
+      buf.set(tx, tyEnd, 8, 3, prio + 1); // razor tip
+      if (isSwordLong) {
+        var ux = tx - gx, uy = tyEnd - gy;
+        var ul = Math.hypot(ux, uy) || 1;
+        buf.line(tx, tyEnd, Math.round(tx + (ux / ul) * 4), Math.round(tyEnd + (uy / ul) * 4), 8, 3, prio + 1, 1);
+      }
+    }
+
+    var swordTone = (isTrans || realmIdx >= 4) ? 3 : 2;
     if (!isAtk && anim !== 'fly') {
-      // Sword visibly held at side/hand
       if (dir === 'down') {
-        buf.rect(cx + 4, ty + 2, 2, 5, 5, 2, 4);
-        buf.set(cx + 5, ty + 7, 2, 2, 5);
-        buf.rect(cx + 4, ty + 8, 3, 1, 6, 3, 5);
-        buf.line(cx + 5, ty + 9, cx + 8, ty + 16, 8, swordTone, 5, 1);
+        // Left wide sleeve resting, right sleeve holding sword angled smoothly
+        buf.rect(cx - 7, ty + 1, 3, 7, robeMat, 3, 4);
+        buf.rect(cx + 5, ty + 1, 3, 7, robeMat, 2, 4);
+        if (br === 'cancot' && !isTrans) {
+          buf.rect(cx - 7, ty + 6, 3, 2, 11, 3, 5);
+          buf.rect(cx + 5, ty + 6, 3, 2, 11, 2, 5);
+        }
+        buf.set(cx + 6, ty + 8, 2, 2, 6);
+        buf.rect(cx + 5, ty + 9, 4, 2, 6, 3, 6); // Crossguard
+        drawBlade(cx + 7, ty + 11, cx + 11, ty + 23, swordTone, 5);
+        buf.set(cx + 4, ty + 10, 9, 3, 6); // Sword tassel!
       } else if (dir === 'up') {
-        buf.rect(cx + 4, ty + 2, 2, 5, 5, 1, 2);
-        buf.line(cx + 5, ty + 5, cx + 8, ty - 2, 8, swordTone, 1, 1);
+        // Scabbard across back + sword diagonal hilt peeking heroically
+        buf.rect(cx - 7, ty + 1, 3, 7, robeMat, 2, 4);
+        buf.rect(cx + 5, ty + 1, 3, 7, robeMat, 1, 4);
+        buf.line(cx - 5, ty + 12, cx + 7, ty - 2, 6, 2, 5, 2);
+        buf.rect(cx + 6, ty - 2, 3, 2, 10, 3, 6);
+        drawBlade(cx + 8, ty - 2, cx + 11, ty - 7, swordTone, 4);
       } else {
         var sd = dir === 'right' ? 1 : -1;
-        buf.rect(cx + sd * 2, ty + 2, 3, 4, 5, 3, 5);
-        buf.set(cx + sd * 4, ty + 6, 2, 2, 6);
-        buf.rect(cx + sd * 4, ty + 5, 2, 2, 6, 3, 6);
-        buf.line(cx + sd * 5, ty + 5, cx + sd * 11, ty + 9, 8, swordTone, 6, 1);
+        buf.rect(cx + sd * 2, ty + 1, 4, 7, robeMat, 3, 5);
+        if (br === 'cancot' && !isTrans) buf.rect(cx + sd * 3, ty + 6, 3, 2, 11, 3, 6);
+        buf.set(cx + sd * 5, ty + 8, 2, 2, 6);
+        buf.rect(cx + sd * 5, ty + 7, 2, 3, 6, 3, 6);
+        if (anim === 'dash') {
+          // Sword held reverse sleek along hip during dash
+          drawBlade(cx + sd * 4, ty + 8, cx - sd * 10, ty + 11, swordTone, 5);
+        } else {
+          drawBlade(cx + sd * 6, ty + 8, cx + sd * 14, ty + 14, swordTone, 5);
+        }
       }
     } else if (isAtk) {
-      // Dynamic extended sword swing pose!
-      var reach = (frame >= 1) ? 12 : 7;
-      var syOff = anim === 'attack2' ? -4 : (anim === 'attack3' ? 2 : 0);
+      var reach = frame === 0 ? 11 : (anim === 'attack3' ? 18 : 15);
+      var syOff = anim === 'attack2' ? -5 : (anim === 'attack3' ? 1 : 0);
       if (dir === 'down') {
-        buf.rect(cx + 3, ty + 4, 3, 3, 2, 3, 5);
-        buf.rect(cx + 2, ty + 6, 4, 2, 6, 3, 6);
-        buf.line(cx + 3, ty + 7, cx - 2 + (frame * 3), ty + 14 + reach * 0.4, 8, 3, 6, 2);
+        buf.rect(cx - 7, ty + 1, 3, 6, robeMat, 3, 4);
+        buf.rect(cx + 4, ty + 3, 4, 5, robeMat, 3, 5);
+        buf.set(cx + 5, ty + 8, 2, 3, 5);
+        buf.rect(cx + 3, ty + 9, 5, 2, 6, 3, 6);
+        drawBlade(cx + 5, ty + 11, cx - 5 + frame * 5, ty + 14 + Math.round(reach * 0.55), 3, 5);
       } else if (dir === 'up') {
-        buf.rect(cx + 3, ty - 1, 3, 3, 2, 2, 2);
-        buf.line(cx + 4, ty - 2, cx + 1 - frame * 2, ty - 10, 8, 3, 1, 2);
+        buf.rect(cx - 7, ty + 1, 3, 6, robeMat, 2, 4);
+        buf.rect(cx + 4, ty - 1, 3, 5, robeMat, 2, 4);
+        buf.rect(cx + 3, ty - 2, 4, 2, 6, 3, 5);
+        drawBlade(cx + 5, ty - 3, cx + 1 - frame * 3, ty - 12, 3, 2);
       } else {
         var ad = dir === 'right' ? 1 : -1;
-        buf.rect(cx + ad * 4, ty + 2 + syOff, 3, 2, 2, 3, 5);
-        buf.rect(cx + ad * 6, ty + 1 + syOff, 2, 4, 6, 3, 6);
-        buf.line(cx + ad * 7, ty + 2 + syOff, cx + ad * (7 + reach), ty + 2 + syOff + (frame === 1 ? 2 : -1), 8, 3, 6, 2);
+        buf.rect(cx + ad * 3, ty + 1 + syOff, 5, 4, robeMat, 3, 5);
+        buf.set(cx + ad * 8, ty + 2 + syOff, 2, 3, 6);
+        buf.rect(cx + ad * 8, ty + syOff, 2, 5, 6, 3, 6);
+        var tipY = ty + 2 + syOff + (anim === 'attack2' ? -frame * 2 : (frame === 1 ? 2 : -1));
+        drawBlade(cx + ad * 10, ty + 2 + syOff, cx + ad * (10 + reach), tipY, 3, 5);
       }
     } else if (anim === 'fly') {
-      // Sword-seal hand gesture while riding Phi Kiếm
-      buf.rect(cx - 5, ty + 2, 2, 4, 5, 3, 4);
-      buf.rect(cx + 4, ty + 1, 3, 3, 2, 3, 5);
-      buf.set(cx + 6, ty, 9, 3, 6);
+      // Heroic Sword-Seal gesture: one arm poised gracefully back, front casting Kiếm Quyết!
+      buf.rect(cx - 7, ty + 2, 3, 6, robeMat, 2, 4);
+      buf.rect(cx + 4, ty, 4, 5, robeMat, 3, 5);
+      buf.rect(cx + 6, ty - 1, 3, 3, 2, 3, 5);
+      buf.set(cx + 8, ty - 2, 9, 3, 6); // Radiant Sword-Seal fingertip spark!
+      buf.set(cx + 9, ty - 2, 9, 3, 6);
     }
   }
 
@@ -1009,13 +1230,16 @@
   };
 
   var PLAYER_ANIMS = ['idle', 'run', 'fly', 'attack1', 'attack2', 'attack3', 'dash', 'hurt', 'death'];
+  var PLAYER_ANIM_OFFSETS = { idle: 0, run: 4, fly: 10, attack1: 14, attack2: 17, attack3: 20, dash: 24, hurt: 26, death: 28 };
+  var PLAYER_TOTAL_COLS = 31;
   var ENEMY_ANIMS = ['idle', 'walk', 'windup', 'attack', 'hurt', 'death'];
   var MB_ANIMS = ['idle', 'walk', 'telegraph1', 'attack1', 'telegraph2', 'attack2', 'hurt', 'death'];
   var BOSS_ANIMS = ['idle', 'walk', 'teleSweep', 'sweep', 'teleDash', 'dash', 'teleRain', 'castRain', 'hurt', 'death'];
   var DIRS = ['down', 'up', 'left', 'right'];
 
-  function bakePlayerAtlas(realmIdx, isTrans) {
-    var key = (isTrans ? 'trans' : 'r' + realmIdx);
+  function bakePlayerAtlas(realmIdx, isTrans, branch) {
+    var bKey = branch || 'none';
+    var key = isTrans ? 'trans' : ('r' + realmIdx + '_' + bKey);
     if (_state.playerAtlases[key]) {
       _state.playerAtlases[key].lastUsed = ++_state.useCounter;
       return _state.playerAtlases[key].canvas;
@@ -1030,10 +1254,8 @@
       }
     }
 
-    var maxFrames = 6;
-    var cols = DIRS.length * maxFrames; // 24 cols * 32 = 768px? Better: 1 col per anim? No: rows=PLAYER_ANIMS.length (9), cols = 4*6 -> 768x360 = 1.1 MB!
-    // Even leaner: pack only actual frame counts per anim per row: 4 dirs * max 6 = 24 cols x 9 rows = 768x360 (~1.05 MB)
-    var canvas = makeCanvas(cols * 32, PLAYER_ANIMS.length * 40);
+    // Packed layout: 31 animation frames horizontally x 4 directions vertically = 1488x224 (~1.27 MB)
+    var canvas = makeCanvas(PLAYER_TOTAL_COLS * 48, DIRS.length * 56);
     var ctx = canvas.getContext('2d');
 
     var baseRamps = isTrans ? RAMPS_PLAYER_TRANS : {};
@@ -1044,19 +1266,27 @@
       }
       baseRamps[9] = acc.ramp9;
       baseRamps[10] = acc.ramp10;
+      if (acc.ramp5) baseRamps[5] = acc.ramp5;
+      if (acc.ramp12) baseRamps[12] = acc.ramp12;
+      if (realmIdx >= 4) baseRamps[1] = ['#28324d', '#495a80', '#8fa3c7', '#fff8de'];
     }
     var rimRgb = isTrans ? [255, 224, 102] : acc.rim;
+    var emissiveMats = (isTrans || realmIdx >= 3)
+      ? { 3: true, 8: true, 9: true, 10: true }
+      : { 3: true, 8: true, 9: true };
 
-    for (var r = 0; r < PLAYER_ANIMS.length; r++) {
-      var anim = PLAYER_ANIMS[r];
-      var fCount = Sprites.ANIM_FRAMES.player[anim];
-      for (var d = 0; d < DIRS.length; d++) {
+    var buf = new PixelBuf(48, 56);
+    for (var d = 0; d < DIRS.length; d++) {
+      var dir = DIRS[d];
+      var oy = d * 56;
+      for (var r = 0; r < PLAYER_ANIMS.length; r++) {
+        var anim = PLAYER_ANIMS[r];
+        var fCount = Sprites.ANIM_FRAMES.player[anim];
+        var colStart = PLAYER_ANIM_OFFSETS[anim];
         for (var f = 0; f < fCount; f++) {
-          var buf = new PixelBuf(32, 40);
-          drawPlayerFrame(buf, DIRS[d], anim, f, realmIdx, isTrans);
-          var ox = (d * maxFrames + f) * 32;
-          var oy = r * 40;
-          buf.bakeTo(ctx, ox, oy, baseRamps, { rimRgb: rimRgb, emissiveMats: { 8: true, 9: true } });
+          buf.clear();
+          drawPlayerFrame(buf, dir, anim, f, realmIdx, isTrans, bKey);
+          buf.bakeTo(ctx, (colStart + f) * 48, oy, baseRamps, { rimRgb: rimRgb, emissiveMats: emissiveMats });
         }
       }
     }
@@ -1248,10 +1478,10 @@
   var Sprites = {
     TILE_ART_SIZE: 32,
     TILE_GRID_SIZE: 16,
-    PLAYER_W: 32,
-    PLAYER_H: 40,
-    PLAYER_ANCHOR_X: 16,
-    PLAYER_FOOT_Y: 37,
+    PLAYER_W: 48,
+    PLAYER_H: 56,
+    PLAYER_ANCHOR_X: 24,
+    PLAYER_FOOT_Y: 51,
     DIRS: DIRS,
     ANIM_FRAMES: {
       player:   { idle: 4, run: 6, fly: 4, attack1: 3, attack2: 3, attack3: 4, dash: 2, hurt: 2, death: 3 },
@@ -1261,7 +1491,7 @@
     },
     PROP_META: PROP_META,
 
-    init: function (initialRealmIdx) {
+    init: function (initialRealmIdx, initialBranch) {
       var t0 = performance.now();
       _state.tiles = {
         town_stone:   buildTile32(['#1d2638', '#253147', '#2f3d59', '#3d4f73'], 1, 'flagstone'),
@@ -1279,8 +1509,8 @@
 
       _state.props = buildPropCanvases();
       buildProjectilesAndIcons();
-      bakePlayerAtlas(initialRealmIdx || 0, false);
-      bakePlayerAtlas(0, true);
+      bakePlayerAtlas(initialRealmIdx || 0, false, initialBranch || 'none');
+      bakePlayerAtlas(0, true, 'none');
       _state.warmQueue = [
         { type: 'enemy', id: 'bamboo_melee' },
         { type: 'enemy', id: 'bamboo_ranged' },
@@ -1320,7 +1550,7 @@
       return false;
     },
 
-    ensurePlayerRealm: function (realmIdx) { bakePlayerAtlas(realmIdx || 0, false); },
+    ensurePlayerRealm: function (realmIdx, branch) { bakePlayerAtlas(realmIdx || 0, false, branch || 'none'); },
     ensureEnemy: function (archId) { return bakeEnemyAtlas(archId); },
     ensureMiniBoss: function (mbId) { return bakeMiniBossAtlas(mbId); },
     ensureBoss: function () { return bakeFinalBossAtlas(); },
@@ -1343,12 +1573,13 @@
       if (category === 'player') {
         var trans = opts && opts.transformed;
         var realm = opts && opts.realm ? opts.realm : 0;
-        var pCanvas = bakePlayerAtlas(realm, !!trans);
-        var rIdx = PLAYER_ANIMS.indexOf(anim);
-        if (rIdx < 0) rIdx = 0;
-        var fCount = Sprites.ANIM_FRAMES.player[PLAYER_ANIMS[rIdx]];
+        var branch = opts && opts.branch ? opts.branch : 'none';
+        var pCanvas = bakePlayerAtlas(realm, !!trans, branch);
+        var animKey = PLAYER_ANIM_OFFSETS[anim] !== undefined ? anim : 'idle';
+        var fCount = Sprites.ANIM_FRAMES.player[animKey];
         var f = ((frame || 0) % fCount + fCount) % fCount;
-        return { sheet: pCanvas, sx: (dIdx * 6 + f) * 32, sy: rIdx * 40, sw: 32, sh: 40, anchorX: 16, footY: 37 };
+        var col = PLAYER_ANIM_OFFSETS[animKey] + f;
+        return { sheet: pCanvas, sx: col * 48, sy: dIdx * 56, sw: 48, sh: 56, anchorX: 24, footY: 51 };
       } else if (category === 'enemy') {
         var eCanvas = bakeEnemyAtlas(kind);
         var er = ENEMY_ANIMS.indexOf(anim);
@@ -1493,36 +1724,389 @@
       }
     },
 
-    drawSlashArc: function (ctx, x, y, angleRad, comboStep, frameIdx, isTransformed, alpha) {
-      var rad = comboStep === 3 ? 28 : 22;
-      var sweep = comboStep === 3 ? 2.2 : 1.75;
+    drawSlashArc: function (ctx, x, y, angleRad, comboStep, frameIdx, isTransformed, alpha, realmIdx, branch) {
+      var pals = [
+        { outer: '#147aa8', mid: '#3de0ff', core: '#d9fcff' },
+        { outer: '#14855c', mid: '#4effb8', core: '#e3fff4' },
+        { outer: '#995c10', mid: '#ffd954', core: '#fff7c2' },
+        { outer: '#6124ad', mid: '#c782ff', core: '#f6e3ff' },
+        { outer: '#2c8cbf', mid: '#8ceaff', core: '#fff8cf' }
+      ];
+      var pal = isTransformed
+        ? { outer: '#b81432', mid: '#ff4d6d', core: '#ffe875' }
+        : (pals[Math.max(0, Math.min(4, realmIdx || 0))] || pals[0]);
+
+      var reachBonus = (branch === 'kiemy' ? 3 : 0) + (isTransformed ? 4 : 0);
+      var rad = (comboStep === 3 ? 28 : 22) + reachBonus;
+      var sweep = comboStep === 3 ? 2.35 : 1.85;
       var dir = comboStep === 2 ? -1 : 1;
-      var a0 = angleRad - sweep * 0.5 * dir;
-      var a1 = angleRad + sweep * 0.5 * dir;
+      var midAng = angleRad + dir * 0.08;
+      var a0 = midAng - sweep * 0.5;
+      var a1 = midAng + sweep * 0.5;
+      var cx = Math.round(x);
+      var cy = Math.round(y);
+      var maxW = (comboStep === 3 ? 8 : 6) + (isTransformed ? 2 : 0);
+      var steps = 10;
 
-      ctx.save();
-      ctx.globalAlpha = alpha !== undefined ? alpha : 0.9;
-      var outer = isTransformed ? '#ff3b5c' : '#26c9ff';
-      var inner = isTransformed ? '#ffe066' : '#9cf8ff';
+      var prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = alpha !== undefined ? alpha : 0.92;
 
-      ctx.strokeStyle = outer;
-      ctx.lineWidth = comboStep === 3 ? 6 : 4;
-      ctx.beginPath();
-      ctx.arc(Math.round(x), Math.round(y), rad, a0, a1, dir < 0);
-      ctx.stroke();
+      function traceCrescent(rOut, peakW) {
+        var i, t, ang, rIn;
+        ctx.beginPath();
+        for (i = 0; i <= steps; i++) {
+          t = i / steps;
+          ang = a0 + (a1 - a0) * t;
+          var px = cx + Math.cos(ang) * rOut;
+          var py = cy + Math.sin(ang) * rOut;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        for (i = steps; i >= 0; i--) {
+          t = i / steps;
+          ang = a0 + (a1 - a0) * t;
+          rIn = rOut - peakW * Math.sin(t * Math.PI);
+          ctx.lineTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+        }
+        ctx.closePath();
+      }
 
-      ctx.strokeStyle = inner;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(Math.round(x), Math.round(y), rad - 1, a0, a1, dir < 0);
-      ctx.stroke();
+      // Outer luminous aura crescent
+      traceCrescent(rad, maxW);
+      ctx.fillStyle = pal.outer;
+      ctx.fill();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(Math.round(x), Math.round(y), rad, a0, a1, dir < 0);
-      ctx.stroke();
-      ctx.restore();
+      // Inner razor body crescent
+      traceCrescent(rad, maxW * 0.62);
+      ctx.fillStyle = pal.mid;
+      ctx.fill();
+
+      // Sharp white cutting edge along peak half
+      traceCrescent(rad + 0.5, maxW * 0.28);
+      ctx.fillStyle = comboStep === 3 || isTransformed ? '#ffffff' : pal.core;
+      ctx.fill();
+
+      // Combo 3 / Hóa Dạng outer echo wave + 4-point star flare at peak tip
+      if (comboStep === 3 || isTransformed) {
+        traceCrescent(rad + 5, 2.5);
+        ctx.fillStyle = isTransformed ? '#ffe066' : pal.mid;
+        ctx.fill();
+
+        var fx = Math.round(cx + Math.cos(midAng) * (rad + 2));
+        var fy = Math.round(cy + Math.sin(midAng) * (rad + 2));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fx - 4, fy, 9, 1);
+        ctx.fillRect(fx, fy - 4, 1, 9);
+        ctx.fillStyle = pal.core;
+        ctx.fillRect(fx - 1, fy - 1, 3, 3);
+      }
+
+      ctx.globalAlpha = prevAlpha;
+    },
+
+    drawPlayerAuraBack: function (ctx, x, y, opts) {
+      var realm = (opts && opts.realm) || 0;
+      var isTrans = !!(opts && opts.transformed);
+      var branch = (opts && opts.branch) || 'none';
+      var t = (opts && opts.time) || 0;
+      var lift = (opts && opts.flyLiftY) || 0;
+      var cx = Math.round(x);
+      var cy = Math.round(y - lift - 23);
+
+      // Flying spirit-cloud trail beneath flying sword
+      if (opts && opts.anim === 'fly') {
+        var fDir = opts.dir === 'right' ? -1 : (opts.dir === 'left' ? 1 : 0);
+        var fy = Math.round(y - lift - 2);
+        var cCol = isTrans ? '#ff8093' : (REALM_ACCENTS[Math.min(4, realm)] || REALM_ACCENTS[0]).ramp9[2];
+        var prevA = ctx.globalAlpha;
+        ctx.globalAlpha = prevA * 0.55;
+        ctx.fillStyle = cCol;
+        for (var w = 0; w < 3; w++) {
+          var ox = fDir * (10 + w * 6) + Math.round(Math.sin(t * 9 + w * 1.4) * 3);
+          ctx.fillRect(cx + ox - 3, fy + (w % 2), 6 - w, 1);
+        }
+        ctx.globalAlpha = prevA;
+      }
+
+      if (!isTrans && realm <= 0 && branch !== 'linhmach') return;
+
+      var acc = REALM_ACCENTS[Math.max(0, Math.min(4, realm))];
+      var ringCol = isTrans ? '#ff4769' : acc.ramp10[2];
+      var coreCol = isTrans ? '#ffe875' : acc.ramp9[3];
+      var swordSpeed = branch === 'kiemy' ? 1.5 : 1.0;
+
+      // Rotating Halo / Pháp Luân for Nguyên Anh (3+), Hóa Thần (4), or Kiếm Thánh (Trans)
+      if (isTrans || realm >= 3) {
+        var rOuter = isTrans ? 21 : (realm >= 4 ? (branch === 'linhmach' ? 21 : 19) : (branch === 'linhmach' ? 18 : 16));
+        var prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * (isTrans ? 0.72 : 0.48);
+        ctx.fillStyle = ringCol;
+        var spokes = isTrans ? 8 : 6;
+        for (var p = 0; p < 16; p++) {
+          var a = t * 0.8 * swordSpeed + (p * Math.PI * 2) / 16;
+          ctx.fillRect(Math.round(cx + Math.cos(a) * rOuter), Math.round(cy + Math.sin(a) * rOuter), p % 2 === 0 ? 2 : 1, p % 2 === 0 ? 2 : 1);
+        }
+        if (isTrans || realm >= 4) {
+          ctx.fillStyle = coreCol;
+          for (var sp = 0; sp < spokes; sp++) {
+            var sa = -t * 1.4 + (sp * Math.PI * 2) / spokes;
+            ctx.fillRect(Math.round(cx + Math.cos(sa) * (rOuter - 5)), Math.round(cy + Math.sin(sa) * (rOuter - 5)), 2, 2);
+          }
+        }
+        ctx.globalAlpha = prevAlpha;
+      }
+
+      // Draw tiny 1-pixel helper swords directly behind silhouette
+      function miniSword(sx, sy, ang, len, bladeC, coreC, guardC) {
+        ctx.save();
+        ctx.translate(Math.round(sx), Math.round(sy));
+        ctx.rotate(ang);
+        var half = Math.round(len * 0.5);
+        ctx.fillStyle = guardC;
+        ctx.fillRect(-half - 1, -1, 2, 2);
+        ctx.fillRect(-half + 1, -2, 1, 5);
+        ctx.fillStyle = bladeC;
+        ctx.fillRect(-half + 2, -1, len - 3, 3);
+        ctx.fillStyle = coreC;
+        ctx.fillRect(-half + 2, 0, len - 2, 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(half - 1, 0, 2, 1);
+        ctx.restore();
+      }
+
+      var sBlade = isTrans ? '#ff4769' : acc.ramp9[2];
+      var sCore = isTrans ? '#ffe875' : '#ffffff';
+      var sGuard = isTrans ? '#ffd954' : '#de9c35';
+
+      if (isTrans) {
+        // Kiếm Thánh Giáng Thế: 6 Kiếm Hồn fanned like blazing sword-wings!
+        for (var side = -1; side <= 1; side += 2) {
+          for (var wi = 0; wi < 3; wi++) {
+            var spreadY = (wi - 1) * 7 + Math.round(Math.sin(t * 5.2 * swordSpeed + wi * 0.9) * 1.5);
+            var sx = cx + side * (12 + wi * 3);
+            var sy = cy - 4 + spreadY;
+            var ang = side === 1 ? (-0.55 + wi * 0.36) : (Math.PI + 0.55 - wi * 0.36);
+            miniSword(sx, sy, ang, 13, sBlade, sCore, sGuard);
+          }
+        }
+      } else if (realm === 1) {
+        // Trúc Cơ: single orbiting jade mini-sword behind when sin(a) < 0
+        var a1 = t * 2.8 * swordSpeed;
+        if (Math.sin(a1) < 0) {
+          miniSword(cx + Math.cos(a1) * 16, cy + 4 + Math.sin(a1) * 5, a1 + Math.PI * 0.5, 10, sBlade, sCore, sGuard);
+        }
+      } else if (realm === 2) {
+        // Kim Đan: 3 golden spirit swords in crescent array behind shoulders
+        for (var k2 = -1; k2 <= 1; k2++) {
+          var bob2 = Math.sin(t * 3.8 * swordSpeed + k2) * 1.5;
+          miniSword(cx + k2 * 10, cy - 11 + Math.abs(k2) * 3 + bob2, -Math.PI * 0.5 + k2 * 0.32, 11, sBlade, sCore, sGuard);
+        }
+      } else if (realm === 3) {
+        // Nguyên Anh: 4 violet spirit swords symmetrically behind back
+        var offs3 = [-13, -6, 6, 13];
+        for (var k3 = 0; k3 < 4; k3++) {
+          var bob3 = Math.sin(t * 4.2 * swordSpeed + k3 * 0.8) * 1.5;
+          var d3 = (k3 - 1.5) * 0.24;
+          miniSword(cx + offs3[k3], cy - 10 + (k3 === 0 || k3 === 3 ? 4 : 0) + bob3, -Math.PI * 0.5 + d3, 12, sBlade, sCore, sGuard);
+        }
+      } else if (realm >= 4) {
+        // Hóa Thần: 6-sword Kiếm Trận fan behind shoulders
+        for (var k4 = 0; k4 < 6; k4++) {
+          var fan = (k4 - 2.5);
+          var bob4 = Math.sin(t * 4.6 * swordSpeed + k4 * 0.7) * 1.5;
+          var ang4 = -Math.PI * 0.5 + fan * 0.28;
+          miniSword(cx + Math.sin(fan * 0.35) * 18, cy - 12 + Math.abs(fan) * 2.6 + bob4, ang4, 13, '#7eeeff', '#fff7c2', '#ffd954');
+        }
+      }
+    },
+
+    drawPlayerAuraFront: function (ctx, x, y, opts) {
+      var realm = (opts && opts.realm) || 0;
+      var isTrans = !!(opts && opts.transformed);
+      var branch = (opts && opts.branch) || 'none';
+      var t = (opts && opts.time) || 0;
+      var lift = (opts && opts.flyLiftY) || 0;
+      var cx = Math.round(x);
+      var cy = Math.round(y - lift - 22);
+
+      // Front pass of orbiting Trúc Cơ jade mini-sword
+      if (!isTrans && realm === 1) {
+        var speed = branch === 'kiemy' ? 1.5 : 1.0;
+        var a1 = t * 2.8 * speed;
+        if (Math.sin(a1) >= 0) {
+          var acc = REALM_ACCENTS[1];
+          ctx.save();
+          ctx.translate(Math.round(cx + Math.cos(a1) * 16), Math.round(cy + 3 + Math.sin(a1) * 5));
+          ctx.rotate(a1 + Math.PI * 0.5);
+          ctx.fillStyle = '#de9c35';
+          ctx.fillRect(-5, -2, 1, 5);
+          ctx.fillStyle = acc.ramp9[2];
+          ctx.fillRect(-4, -1, 7, 3);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-4, 0, 8, 1);
+          ctx.restore();
+        }
+      }
+
+      // Linh Mạch affinity floating spirit motes
+      if (!isTrans && branch === 'linhmach') {
+        var prevA = ctx.globalAlpha;
+        ctx.globalAlpha = prevA * 0.85;
+        ctx.fillStyle = (REALM_ACCENTS[Math.min(4, realm)] || REALM_ACCENTS[0]).ramp9[3];
+        for (var m = 0; m < 2; m++) {
+          var am = t * 3.4 + m * Math.PI;
+          ctx.fillRect(Math.round(cx + Math.cos(am) * 14), Math.round(cy + Math.sin(am) * 5), 2, 2);
+        }
+        ctx.globalAlpha = prevA;
+      }
+
+      // Exhaustion dim vapor mist around shoulders
+      if (opts && opts.exhausted) {
+        var prevExA = ctx.globalAlpha;
+        ctx.globalAlpha = prevExA * 0.45;
+        ctx.fillStyle = '#c2cedf';
+        for (var v = 0; v < 3; v++) {
+          var vy = ((t * 14 + v * 6) % 14);
+          var vx = Math.round(Math.sin(t * 5 + v * 2.1) * 7);
+          ctx.fillRect(cx + vx, Math.round(cy - 6 - vy), 2, 2);
+        }
+        ctx.globalAlpha = prevExA;
+      }
+    },
+
+    drawPlayerPortrait: function (ctx, w, h, opts) {
+      var realm = Math.max(0, Math.min(4, (opts && opts.realm) || 0));
+      var branch = (opts && opts.branch) || 'none';
+      var isTrans = !!(opts && opts.transformed);
+      var isHurt = !!(opts && opts.hurt);
+      var isExh = !!(opts && opts.exhausted);
+      var isDep = !!(opts && opts.depleted);
+
+      var key = realm + '|' + branch + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isExh ? 1 : 0) + '|' + (isDep ? 1 : 0);
+      if (!_state.portraits) _state.portraits = {};
+
+      var cached = _state.portraits[key];
+      if (!cached) {
+        cached = makeCanvas(24, 24);
+        var pctx = cached.getContext('2d');
+        pctx.imageSmoothingEnabled = false;
+
+        var acc = REALM_ACCENTS[realm] || REALM_ACCENTS[0];
+        // Atmospheric portrait backdrop
+        pctx.fillStyle = isTrans ? '#260b14' : (isHurt ? '#2e0b12' : '#091122');
+        pctx.fillRect(0, 0, 24, 24);
+        pctx.fillStyle = isTrans ? 'rgba(255, 196, 66, 0.24)' : acc.ramp9[0];
+        pctx.fillRect(2, 2, 20, 20);
+        pctx.fillStyle = isTrans ? 'rgba(255, 71, 105, 0.22)' : 'rgba(92, 238, 255, 0.12)';
+        pctx.fillRect(4, 4, 16, 16);
+
+        var buf = new PixelBuf(24, 24);
+        var cx = 12;
+        var hy = 5;
+
+        // Flowing back hair / halo dot accents
+        if (realm >= 3 || isTrans) {
+          buf.rect(cx - 6, hy + 5, 13, 13, 1, 1, 1);
+          buf.rect(cx - 5, hy + 6, 11, 12, 1, 2, 1);
+        } else {
+          buf.rect(cx - 5, hy + 8, 11, 9, 1, 1, 1);
+        }
+
+        // Topknot & Realm Headpiece (large close-up)
+        buf.rect(cx - 2, hy - 2, 5, 3, 1, 2, 4);
+        if (isTrans) {
+          buf.rect(cx - 4, hy - 3, 2, 3, 10, 3, 5);
+          buf.rect(cx + 3, hy - 3, 2, 3, 10, 3, 5);
+          buf.rect(cx - 3, hy - 4, 7, 2, 10, 3, 5);
+        } else if (realm === 4) {
+          buf.rect(cx - 3, hy - 3, 7, 2, 10, 3, 5);
+          buf.rect(cx - 1, hy - 4, 3, 2, 9, 3, 6); // Sun-moon jewel
+        } else if (realm === 3) {
+          buf.set(cx - 3, hy - 3, 10, 3, 5);
+          buf.set(cx, hy - 4, 10, 3, 6);
+          buf.set(cx + 3, hy - 3, 10, 3, 5);
+          buf.rect(cx - 3, hy - 2, 7, 2, 10, 2, 5);
+        } else if (realm === 2) {
+          buf.rect(cx - 3, hy - 2, 7, 2, 10, 3, 5);
+        } else if (realm === 1) {
+          buf.rect(cx - 4, hy - 1, 9, 1, 10, 3, 5); // Jade hairpin
+        } else {
+          buf.rect(cx - 2, hy - 1, 5, 1, 9, 3, 5);
+        }
+
+        // Hair dome + bangs + side locks
+        buf.ellipse(cx, hy + 3, 5.2, 3.6, 1, 2, 3);
+        buf.rect(cx - 3, hy + 1, 4, 2, 1, 3, 4); // hair highlight
+        buf.rect(cx - 4, hy + 3, 9, 1, realm >= 1 || isTrans ? 9 : 6, 2, 4); // headband
+        buf.rect(cx - 5, hy + 4, 2, 8, 1, 2, 4); // left hair lock
+        buf.rect(cx + 4, hy + 4, 2, 8, 1, 2, 4); // right hair lock
+        buf.set(cx - 2, hy + 4, 1, 2, 4);
+        buf.set(cx + 2, hy + 4, 1, 2, 4);
+
+        // Tapered Chin & Face
+        buf.rect(cx - 3, hy + 4, 7, 6, 2, 2, 3);
+        buf.rect(cx - 2, hy + 5, 5, 5, 2, 3, 3);
+        buf.rect(cx - 2, hy + 10, 5, 1, 2, 2, 3); // chin taper
+
+        // Expressive Eyes
+        if (isExh) {
+          buf.rect(cx - 3, hy + 7, 2, 1, 1, 1, 4);
+          buf.rect(cx + 2, hy + 7, 2, 1, 1, 1, 4);
+        } else {
+          var eyeMat = isHurt ? 6 : 3;
+          buf.set(cx - 3, hy + 7, eyeMat, 2, 4);
+          buf.set(cx - 2, hy + 7, eyeMat, 3, 5);
+          buf.set(cx + 2, hy + 7, eyeMat, 3, 5);
+          buf.set(cx + 3, hy + 7, eyeMat, 2, 4);
+        }
+
+        // Neck + Crossed Y Collar + Shoulders + Realm Trim / Cân Cốt Pauldrons
+        var ty = hy + 11;
+        buf.rect(cx - 1, ty, 3, 2, 2, 1, 2);
+        buf.rect(cx - 7, ty + 2, 15, 7, realm >= 4 ? 4 : 5, 2, 2);
+        buf.rect(cx - 3, ty + 2, 7, 6, 4, 3, 3); // ivory inner lapel
+        buf.line(cx - 3, ty + 2, cx, ty + 6, 9, 2, 4, 1);
+        buf.line(cx + 3, ty + 2, cx, ty + 6, 9, 2, 4, 1);
+        if (branch === 'cancot' || realm >= 2 || isTrans) {
+          var shMat = branch === 'cancot' ? 11 : 10;
+          buf.rect(cx - 8, ty + 2, 4, 3, shMat, 3, 4);
+          buf.rect(cx + 5, ty + 2, 4, 3, shMat, 3, 4);
+        }
+        if (realm >= 3 || isTrans) {
+          buf.line(cx - 6, ty + 4, cx + 6, ty + 8, 9, 3, 5, 1);
+        }
+
+        var ramps = isTrans ? RAMPS_PLAYER_TRANS : {};
+        if (!isTrans) {
+          for (var rk in RAMPS_PLAYER_BASE) {
+            if (Object.prototype.hasOwnProperty.call(RAMPS_PLAYER_BASE, rk)) ramps[rk] = RAMPS_PLAYER_BASE[rk];
+          }
+          ramps[9] = acc.ramp9;
+          ramps[10] = acc.ramp10;
+          if (realm >= 4) ramps[1] = ['#28324d', '#495a80', '#8fa3c7', '#fff8de'];
+        }
+
+        var tmp = makeCanvas(24, 24);
+        buf.bakeTo(tmp.getContext('2d'), 0, 0, ramps, {
+          rimRgb: isTrans ? [255, 224, 102] : acc.rim,
+          emissiveMats: { 3: true, 9: true, 10: true }
+        });
+        pctx.drawImage(tmp, 0, 0);
+
+        if (isDep) {
+          pctx.fillStyle = 'rgba(130, 145, 170, 0.35)';
+          pctx.fillRect(0, 0, 24, 24);
+        }
+        if (isHurt) {
+          pctx.fillStyle = 'rgba(255, 50, 75, 0.25)';
+          pctx.fillRect(0, 0, 24, 24);
+        }
+        _state.portraits[key] = cached;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(cached, 0, 0, w, h);
     },
 
     drawProjectile: function (ctx, kind, x, y, angleRad, frameIdx, alpha) {

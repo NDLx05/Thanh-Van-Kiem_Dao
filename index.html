@@ -25,28 +25,33 @@
     <div id="hud" class="hud hidden">
       <div class="hud-top">
         <div class="hud-left">
-          <div class="bars-panel">
-            <div class="bar-row">
-              <span class="bar-label lbl-hp">MÁU</span>
-              <div class="bar-track">
-                <div id="bar-hp-trail" class="bar-trail"></div>
-                <div id="bar-hp-fill" class="bar-fill fill-hp"></div>
-                <span id="val-hp" class="bar-val">120/120</span>
-              </div>
+          <div class="hud-bars-wrap">
+            <div id="hud-portrait-box" class="hud-portrait-box" title="Chân dung Kiếm Tu">
+              <canvas id="hud-portrait-canvas" width="24" height="24"></canvas>
             </div>
-            <div class="bar-row">
-              <span class="bar-label lbl-qi">LINH</span>
-              <div class="bar-track">
-                <div id="bar-qi-fill" class="bar-fill fill-qi"></div>
-                <div id="qi-threshold-mark" class="qi-threshold hidden" title="Ngưỡng phục hồi 25%"></div>
-                <span id="val-qi" class="bar-val">100/100</span>
+            <div class="bars-panel">
+              <div class="bar-row">
+                <span class="bar-label lbl-hp">MÁU</span>
+                <div class="bar-track">
+                  <div id="bar-hp-trail" class="bar-trail"></div>
+                  <div id="bar-hp-fill" class="bar-fill fill-hp"></div>
+                  <span id="val-hp" class="bar-val">120/120</span>
+                </div>
               </div>
-            </div>
-            <div class="bar-row">
-              <span class="bar-label lbl-rage">NỘ</span>
-              <div id="rage-track" class="bar-track">
-                <div id="bar-rage-fill" class="bar-fill fill-rage"></div>
-                <span id="val-rage" class="bar-val">0%</span>
+              <div class="bar-row">
+                <span class="bar-label lbl-qi">LINH</span>
+                <div class="bar-track">
+                  <div id="bar-qi-fill" class="bar-fill fill-qi"></div>
+                  <div id="qi-threshold-mark" class="qi-threshold hidden" title="Ngưỡng phục hồi 25%"></div>
+                  <span id="val-qi" class="bar-val">100/100</span>
+                </div>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label lbl-rage">NỘ</span>
+                <div id="rage-track" class="bar-track">
+                  <div id="bar-rage-fill" class="bar-fill fill-rage"></div>
+                  <span id="val-rage" class="bar-val">0%</span>
+                </div>
               </div>
             </div>
           </div>
@@ -177,7 +182,7 @@
 
     <!-- POTENTIAL UPGRADE MODAL -->
     <div id="modal-potential" class="overlay-screen modal-backdrop hidden">
-      <div class="modal-panel">
+      <div class="modal-panel potential-panel">
         <div class="modal-header">
           <div>
             <h2>BẢNG TIỀM NĂNG TU TIÊN</h2>
@@ -189,49 +194,66 @@
           </div>
         </div>
 
-        <div class="upgrade-list">
-          <div class="upgrade-card">
-            <div class="up-top">
-              <div>
-                <h3 class="up-name lbl-hp">Cân Cốt</h3>
-                <p class="up-desc">Máu tối đa &amp; Giảm ST</p>
-              </div>
-              <span id="lv-cancot" class="up-lv">Cấp 0/10</span>
+        <div class="potential-body">
+          <div class="char-preview-card">
+            <div class="preview-stage-wrap">
+              <canvas id="potential-preview-canvas" width="96" height="104"></canvas>
             </div>
-            <div id="stat-cancot" class="up-stat">Máu: 120 → 145</div>
-            <div class="up-actions">
-              <span id="cost-cancot" class="up-cost">30 Tu Vi</span>
-              <button id="btn-up-cancot" class="pixel-btn plus-btn" type="button">+</button>
-            </div>
-          </div>
-
-          <div class="upgrade-card">
-            <div class="up-top">
-              <div>
-                <h3 class="up-name lbl-qi">Linh Mạch</h3>
-                <p class="up-desc">Linh Lực &amp; Hồi khí</p>
-              </div>
-              <span id="lv-linhmach" class="up-lv">Cấp 0/10</span>
-            </div>
-            <div id="stat-linhmach" class="up-stat">Linh: 100 → 120</div>
-            <div class="up-actions">
-              <span id="cost-linhmach" class="up-cost">30 Tu Vi</span>
-              <button id="btn-up-linhmach" class="pixel-btn plus-btn" type="button">+</button>
+            <div id="preview-affinity-tag" class="preview-affinity-tag">Luyện Khí • Thanh Vân Đệ Tử</div>
+            <div class="preview-controls">
+              <button id="btn-preview-rot" class="preview-btn rot-btn" type="button" title="Xoay hướng nhân vật">↻ Xoay</button>
+              <button class="preview-btn pose-btn active" type="button" data-pose="idle">Đứng</button>
+              <button class="preview-btn pose-btn" type="button" data-pose="run">Chạy</button>
+              <button class="preview-btn pose-btn" type="button" data-pose="fly">Kiếm</button>
+              <button class="preview-btn pose-btn" type="button" data-pose="attack3">Chém</button>
+              <button class="preview-btn pose-btn" type="button" data-pose="trans">Pháp</button>
             </div>
           </div>
 
-          <div class="upgrade-card">
-            <div class="up-top">
-              <div>
-                <h3 class="up-name lbl-rage">Kiếm Ý</h3>
-                <p class="up-desc">Sát thương &amp; Tầm khí</p>
+          <div class="upgrade-list">
+            <div class="upgrade-card">
+              <div class="up-top">
+                <div>
+                  <h3 class="up-name lbl-hp">Cân Cốt</h3>
+                  <p class="up-desc">Máu tối đa &amp; Giảm ST</p>
+                </div>
+                <span id="lv-cancot" class="up-lv">Cấp 0/10</span>
               </div>
-              <span id="lv-kiemy" class="up-lv">Cấp 0/10</span>
+              <div id="stat-cancot" class="up-stat">Máu: 120 → 145</div>
+              <div class="up-actions">
+                <span id="cost-cancot" class="up-cost">30 Tu Vi</span>
+                <button id="btn-up-cancot" class="pixel-btn plus-btn" type="button">+</button>
+              </div>
             </div>
-            <div id="stat-kiemy" class="up-stat">Công: 22 → 28</div>
-            <div class="up-actions">
-              <span id="cost-kiemy" class="up-cost">30 Tu Vi</span>
-              <button id="btn-up-kiemy" class="pixel-btn plus-btn" type="button">+</button>
+
+            <div class="upgrade-card">
+              <div class="up-top">
+                <div>
+                  <h3 class="up-name lbl-qi">Linh Mạch</h3>
+                  <p class="up-desc">Linh Lực &amp; Hồi khí</p>
+                </div>
+                <span id="lv-linhmach" class="up-lv">Cấp 0/10</span>
+              </div>
+              <div id="stat-linhmach" class="up-stat">Linh: 100 → 120</div>
+              <div class="up-actions">
+                <span id="cost-linhmach" class="up-cost">30 Tu Vi</span>
+                <button id="btn-up-linhmach" class="pixel-btn plus-btn" type="button">+</button>
+              </div>
+            </div>
+
+            <div class="upgrade-card">
+              <div class="up-top">
+                <div>
+                  <h3 class="up-name lbl-rage">Kiếm Ý</h3>
+                  <p class="up-desc">Sát thương &amp; Tầm khí</p>
+                </div>
+                <span id="lv-kiemy" class="up-lv">Cấp 0/10</span>
+              </div>
+              <div id="stat-kiemy" class="up-stat">Công: 22 → 28</div>
+              <div class="up-actions">
+                <span id="cost-kiemy" class="up-cost">30 Tu Vi</span>
+                <button id="btn-up-kiemy" class="pixel-btn plus-btn" type="button">+</button>
+              </div>
             </div>
           </div>
         </div>

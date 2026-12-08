@@ -7,6 +7,10 @@
     this.hudTimer = 0;
     this.minimapTimer = 0;
     this._cache = {};
+    this._portraitKey = '';
+    this._previewDirIdx = 0;
+    this._previewPose = 'idle';
+    this._previewTime = 0;
 
     this.el = {
       screenTitle: document.getElementById('screen-title'),
@@ -15,6 +19,8 @@
       titleSaveInfo: document.getElementById('title-save-info'),
 
       hud: document.getElementById('hud'),
+      hudPortraitBox: document.getElementById('hud-portrait-box'),
+      hudPortraitCanvas: document.getElementById('hud-portrait-canvas'),
       barHpFill: document.getElementById('bar-hp-fill'),
       barHpTrail: document.getElementById('bar-hp-trail'),
       valHp: document.getElementById('val-hp'),
@@ -64,6 +70,10 @@
       modalPotential: document.getElementById('modal-potential'),
       modalTuviVal: document.getElementById('modal-tuvi-val'),
       modalRealmInfo: document.getElementById('modal-realm-info'),
+      potentialPreviewCanvas: document.getElementById('potential-preview-canvas'),
+      previewAffinityTag: document.getElementById('preview-affinity-tag'),
+      btnPreviewRot: document.getElementById('btn-preview-rot'),
+      previewPoseBtns: document.querySelectorAll('#modal-potential .pose-btn'),
       lvCancot: document.getElementById('lv-cancot'),
       statCancot: document.getElementById('stat-cancot'),
       costCancot: document.getElementById('cost-cancot'),
@@ -98,6 +108,8 @@
     };
 
     this._minimapCtx = this.el.minimapCanvas ? this.el.minimapCanvas.getContext('2d') : null;
+    this._portraitCtx = this.el.hudPortraitCanvas ? this.el.hudPortraitCanvas.getContext('2d') : null;
+    this._previewCtx = this.el.potentialPreviewCanvas ? this.el.potentialPreviewCanvas.getContext('2d') : null;
     this._bindEvents();
   }
 
@@ -173,6 +185,28 @@
     this.el.btnUpCancot.addEventListener('click', function () { self.game.upgradeBranch('cancot'); this.blur(); });
     this.el.btnUpLinhmach.addEventListener('click', function () { self.game.upgradeBranch('linhmach'); this.blur(); });
     this.el.btnUpKiemy.addEventListener('click', function () { self.game.upgradeBranch('kiemy'); this.blur(); });
+
+    if (this.el.btnPreviewRot) {
+      this.el.btnPreviewRot.addEventListener('click', function () {
+        self._previewDirIdx = (self._previewDirIdx + 1) % 4;
+        self.tickPotentialPreview(0, self.game.player);
+        this.blur();
+      });
+    }
+    if (this.el.previewPoseBtns) {
+      for (var pi = 0; pi < this.el.previewPoseBtns.length; pi++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            self._previewPose = btn.getAttribute('data-pose') || 'idle';
+            for (var pj = 0; pj < self.el.previewPoseBtns.length; pj++) {
+              self.el.previewPoseBtns[pj].classList.toggle('active', self.el.previewPoseBtns[pj] === btn);
+            }
+            self.tickPotentialPreview(0, self.game.player);
+            this.blur();
+          });
+        })(this.el.previewPoseBtns[pi]);
+      }
+    }
 
     this.el.btnKeepExploring.addEventListener('click', function () {
       self.game.keepExploringAfterVictory();
@@ -323,6 +357,25 @@
         this._setText('tIntTxt', this.el.btnTouchInteract, nearInteract.type === 'chest' ? 'Mở' : 'Trận');
       }
 
+      // HUD Pixel Portrait (redrawn only on state transitions!)
+      if (this._portraitCtx && TK.Sprites) {
+        var isHurt = player.hurtTimer > 0;
+        var pKey = player.realmIdx + '|' + (player.dominantBranch || 'none') + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isEx ? 1 : 0) + '|' + (player.qiDepleted ? 1 : 0);
+        if (this._portraitKey !== pKey || dt === 0) {
+          this._portraitKey = pKey;
+          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 24, 24, {
+            realm: player.realmIdx,
+            branch: player.dominantBranch,
+            transformed: isTrans,
+            hurt: isHurt,
+            exhausted: isEx,
+            depleted: player.qiDepleted
+          });
+          this._setClass('pTrans', this.el.hudPortraitBox, 'is-trans', isTrans);
+          this._setClass('pHurt', this.el.hudPortraitBox, 'is-hurt', isHurt);
+        }
+      }
+
       // Boss HP Bar
       var showBoss = !!(activeBoss && activeBoss.alive && activeBoss.active);
       this._setClass('bShow', this.el.bossHud, 'hidden', !showBoss);
@@ -349,6 +402,47 @@
     }
   };
 
+  UIController.prototype.tickPotentialPreview = function (dt, player) {
+    if (!this._previewCtx || !TK.Sprites || !player) return;
+    this._previewTime += dt || 0;
+    var ctx = this._previewCtx;
+    ctx.clearRect(0, 0, 96, 104);
+    ctx.imageSmoothingEnabled = false;
+
+    var dirs = ['down', 'right', 'up', 'left'];
+    var dir = dirs[this._previewDirIdx % dirs.length];
+    var pose = this._previewPose || 'idle';
+    var isTrans = pose === 'trans' || player.isTransformed();
+    var anim = pose === 'trans' ? 'idle' : pose;
+    var fCount = TK.Sprites.ANIM_FRAMES.player[anim] || 4;
+    var fps = anim === 'attack3' ? 7 : (anim === 'run' ? 10 : (anim === 'fly' ? 8 : 4));
+    var frame = Math.floor(this._previewTime * fps) % fCount;
+    var lift = anim === 'fly' ? 8 : 0;
+
+    var rInfo = player.getRealmInfo();
+    ctx.fillStyle = isTrans ? 'rgba(255, 196, 66, 0.18)' : 'rgba(92, 238, 255, 0.12)';
+    ctx.fillRect(18, 81, 60, 8);
+    ctx.fillStyle = isTrans ? '#ff8093' : rInfo.color;
+    ctx.fillRect(24, 84, 48, 2);
+
+    var pOpts = {
+      dir: dir,
+      anim: anim,
+      frame: frame,
+      realm: player.realmIdx,
+      branch: player.dominantBranch,
+      transformed: isTrans,
+      exhausted: false,
+      tint: null,
+      alpha: 1,
+      flyLiftY: lift,
+      time: this._previewTime
+    };
+    TK.Sprites.drawPlayerAuraBack(ctx, 48, 84, pOpts);
+    TK.Sprites.drawPlayer(ctx, 48, 84, pOpts);
+    TK.Sprites.drawPlayerAuraFront(ctx, 48, 84, pOpts);
+  };
+
   UIController.prototype.renderPotentialModal = function (player) {
     this.el.modalTuviVal.textContent = String(player.tuvi);
     var totalUp = player.upgrades.cancot + player.upgrades.linhmach + player.upgrades.kiemy;
@@ -357,6 +451,13 @@
     this.el.modalRealmInfo.textContent = nextR
       ? ('Cảnh giới: ' + curR.name + ' (' + totalUp + '/' + nextR.minUpgrades + ' nâng cấp tới ' + nextR.name + ')')
       : ('Cảnh giới: ' + curR.name + ' (Đỉnh phong)');
+
+    if (this.el.previewAffinityTag) {
+      var brMap = { cancot: 'Cân Cốt Trội', linhmach: 'Linh Mạch Trội', kiemy: 'Kiếm Ý Trội' };
+      this.el.previewAffinityTag.textContent = curR.name + ' • ' + (brMap[player.dominantBranch] || 'Thanh Vân Đệ Tử');
+      this.el.previewAffinityTag.style.color = curR.color;
+    }
+    this.tickPotentialPreview(0, player);
 
     var cc = TK.CFG.UPGRADES.cancot;
     var lvC = player.upgrades.cancot;

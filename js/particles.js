@@ -182,7 +182,7 @@
     });
   };
 
-  VFXSystem.prototype.addSlashArc = function (x, y, angleRad, step, isTransformed) {
+  VFXSystem.prototype.addSlashArc = function (x, y, angleRad, step, isTransformed, realmIdx, branch) {
     if (this.slashArcs.length >= 12) this.slashArcs.shift();
     this.slashArcs.push({
       x: x,
@@ -190,6 +190,8 @@
       angleRad: angleRad,
       step: step,
       isTransformed: isTransformed,
+      realmIdx: realmIdx || 0,
+      branch: branch || 'none',
       life: step === 3 ? 0.18 : 0.14,
       maxLife: step === 3 ? 0.18 : 0.14
     });
@@ -310,7 +312,7 @@
     for (i = 0; i < this.slashArcs.length; i++) {
       var s = this.slashArcs[i];
       var t = s.life / s.maxLife;
-      TK.Sprites.drawSlashArc(ctx, s.x - camX, s.y - camY, s.angleRad, s.step, 0, s.isTransformed, Math.min(1, t * 1.4));
+      TK.Sprites.drawSlashArc(ctx, s.x - camX, s.y - camY, s.angleRad, s.step, 0, s.isTransformed, Math.min(1, t * 1.4), s.realmIdx, s.branch);
     }
 
     for (i = 0; i < this.particles.length; i++) {

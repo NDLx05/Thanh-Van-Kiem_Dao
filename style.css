@@ -64,7 +64,42 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-width: 260px;
+  max-width: 315px;
+}
+
+.hud-bars-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.hud-portrait-box {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  background: rgba(8, 13, 24, 0.9);
+  border: 2px solid #4e6ca3;
+  box-shadow: 3px 3px 0 #04070e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.hud-portrait-box.is-trans {
+  border-color: #ffe066;
+  box-shadow: 0 0 8px rgba(255, 210, 72, 0.75), 3px 3px 0 #04070e;
+}
+
+.hud-portrait-box.is-hurt {
+  border-color: #ff4769;
+}
+
+#hud-portrait-canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  display: block;
 }
 
 .bars-panel {
@@ -546,11 +581,63 @@ html, body {
 kbd { background: #1b253d; border: 1px solid #5972a3; padding: 1px 5px; font-family: inherit; font-size: 10px; color: #ffe588; white-space: nowrap; }
 
 .modal-panel { width: 680px; display: flex; flex-direction: column; gap: 12px; }
+.modal-panel.potential-panel { width: 760px; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #2e4066; padding-bottom: 8px; }
 .modal-header h2 { font-size: 16px; color: #ffe37a; }
 .modal-sub { font-size: 11px; color: #9cb2db; margin-top: 2px; }
 .modal-tuvi { background: #131c33; border: 2px solid #486499; padding: 5px 10px; font-size: 12px; color: #66f0ff; }
 .modal-tuvi strong { color: #ffe37a; font-size: 14px; }
+
+.potential-body { display: grid; grid-template-columns: 204px 1fr; gap: 10px; align-items: stretch; }
+.char-preview-card {
+  background: #091020;
+  border: 2px solid #3c5482;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.preview-stage-wrap {
+  width: 100%;
+  background: radial-gradient(circle at 50% 62%, #182b4d 0%, #091020 75%);
+  border: 2px solid #293a5c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
+}
+#potential-preview-canvas {
+  width: 192px;
+  height: 208px;
+  image-rendering: pixelated;
+  display: block;
+}
+.preview-affinity-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #5ceeff;
+  text-align: center;
+}
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+.preview-btn {
+  background: #141f38;
+  color: #cad8f2;
+  border: 1px solid #466094;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.preview-btn:hover { background: #1e2f52; border-color: #7ee6ff; }
+.preview-btn.active { background: #1f4d66; border-color: #6cf0ff; color: #ffffff; }
+.preview-btn.rot-btn { border-color: #ffd452; color: #ffe588; }
 
 .upgrade-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .upgrade-card { background: #0d1426; border: 2px solid #384e78; padding: 9px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
@@ -637,7 +724,10 @@ kbd { background: #1b253d; border: 1px solid #5972a3; padding: 1px 5px; font-fam
 /* Mobile landscape compact layout: guarantees ZERO HUD/Minimap/Boss/Touch overlaps at 844x390 & 915x412 */
 @media (max-height: 460px) {
   .hud { padding: 5px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
-  .bars-panel { min-width: 175px; padding: 4px 6px; gap: 3px; }
+  .hud-left { max-width: 265px; }
+  .hud-portrait-box { width: 44px; height: 44px; flex: 0 0 44px; }
+  #hud-portrait-canvas { width: 40px; height: 40px; }
+  .bars-panel { min-width: 165px; padding: 3px 6px; gap: 2px; }
   .bar-track { height: 11px; }
   .hud-btn { padding: 4px 7px; font-size: 10px; }
   .region-pill { padding: 3px 6px; font-size: 10px; }
@@ -646,4 +736,8 @@ kbd { background: #1b253d; border: 1px solid #5972a3; padding: 1px 5px; font-fam
   .hud-hints { display: none !important; }
   .title-card { padding: 10px 14px; gap: 6px; }
   .controls-grid { font-size: 10px; padding: 6px 8px; }
+  .modal-panel.potential-panel { padding: 10px 12px; gap: 8px; }
+  .potential-body { grid-template-columns: 164px 1fr; gap: 8px; }
+  #potential-preview-canvas { width: 120px; height: 130px; }
+  .upgrade-card { padding: 6px; gap: 5px; }
 }
