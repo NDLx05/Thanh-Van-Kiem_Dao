@@ -360,10 +360,11 @@
       // HUD Pixel Portrait (redrawn only on state transitions!)
       if (this._portraitCtx && TK.Sprites) {
         var isHurt = player.hurtTimer > 0;
-        var pKey = player.realmIdx + '|' + (player.dominantBranch || 'none') + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isEx ? 1 : 0) + '|' + (player.qiDepleted ? 1 : 0);
+        var hdReady = (TK.Sprites.isHdArtReady && TK.Sprites.isHdArtReady()) ? 1 : 0;
+        var pKey = hdReady + '|' + player.realmIdx + '|' + (player.dominantBranch || 'none') + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isEx ? 1 : 0) + '|' + (player.qiDepleted ? 1 : 0);
         if (this._portraitKey !== pKey || dt === 0) {
           this._portraitKey = pKey;
-          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 32, 32, {
+          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 64, 64, {
             realm: player.realmIdx,
             branch: player.dominantBranch,
             transformed: isTrans,
