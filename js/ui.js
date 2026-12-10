@@ -363,7 +363,7 @@
         var pKey = player.realmIdx + '|' + (player.dominantBranch || 'none') + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isEx ? 1 : 0) + '|' + (player.qiDepleted ? 1 : 0);
         if (this._portraitKey !== pKey || dt === 0) {
           this._portraitKey = pKey;
-          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 24, 24, {
+          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 32, 32, {
             realm: player.realmIdx,
             branch: player.dominantBranch,
             transformed: isTrans,
