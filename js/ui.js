@@ -364,7 +364,7 @@
         var pKey = hdReady + '|' + player.realmIdx + '|' + (player.dominantBranch || 'none') + '|' + (isTrans ? 1 : 0) + '|' + (isHurt ? 1 : 0) + '|' + (isEx ? 1 : 0) + '|' + (player.qiDepleted ? 1 : 0);
         if (this._portraitKey !== pKey || dt === 0) {
           this._portraitKey = pKey;
-          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 64, 64, {
+          TK.Sprites.drawPlayerPortrait(this._portraitCtx, 96, 96, {
             realm: player.realmIdx,
             branch: player.dominantBranch,
             transformed: isTrans,
@@ -407,6 +407,7 @@
     if (!this._previewCtx || !TK.Sprites || !player) return;
     this._previewTime += dt || 0;
     var ctx = this._previewCtx;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.clearRect(0, 0, 96, 104);
     ctx.imageSmoothingEnabled = false;
 

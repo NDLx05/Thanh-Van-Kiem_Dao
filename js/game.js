@@ -11,6 +11,7 @@
     this.viewW = 480;
     this.viewH = 270;
     this.pixelScale = 2;
+    this.hdScale = 2;
     this.dpr = 1;
 
     this.audio = new TK.AudioEngine();
@@ -91,19 +92,23 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     var cssW = window.innerWidth || 1280;
     var cssH = window.innerHeight || 720;
-    var targetW = cssW <= 960 ? 440 : 426;
+    var targetW = cssW <= 960 ? 440 : 480;
     var scale = Math.max(1, Math.round((cssW * dpr) / targetW));
     var viewW = Math.max(320, Math.round((cssW * dpr) / scale));
     var viewH = Math.max(180, Math.round((cssH * dpr) / scale));
+    var hdScale = 2;
+    var bufW = viewW * hdScale;
+    var bufH = viewH * hdScale;
 
     this.dpr = dpr;
     this.pixelScale = scale;
+    this.hdScale = hdScale;
     this.viewW = viewW;
     this.viewH = viewH;
 
-    if (this.canvas.width !== viewW || this.canvas.height !== viewH) {
-      this.canvas.width = viewW;
-      this.canvas.height = viewH;
+    if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
+      this.canvas.width = bufW;
+      this.canvas.height = bufH;
       this.ctx.imageSmoothingEnabled = false;
     }
     if (this.vfx) this.vfx.setViewport(viewW, viewH);
@@ -502,8 +507,8 @@
 
     if (this.mode === 'title') {
       // Gently orbit camera around Thanh Vân Trấn for live animated pixel backdrop
-      this.camX = TK.CFG.SPAWN.x - this.viewW * 0.5 + Math.cos(this.time * 0.22) * 55;
-      this.camY = TK.CFG.SPAWN.y - 120 - this.viewH * 0.5 + Math.sin(this.time * 0.18) * 30;
+      this.camX = TK.CFG.SPAWN.x - this.viewW * 0.5 - 20 + Math.sin(this.time * 0.22) * 45;
+      this.camY = TK.CFG.SPAWN.y - 165 - this.viewH * 0.5 + Math.cos(this.time * 0.18) * 18;
       this.vfx.update(dt, this.viewW, this.viewH, 'town');
       return;
     }
@@ -634,6 +639,8 @@
 
   Game.prototype.render = function () {
     var ctx = this.ctx;
+    var hdScale = this.hdScale || 1;
+    ctx.setTransform(hdScale, 0, 0, hdScale, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     var sx = 0, sy = 0;
